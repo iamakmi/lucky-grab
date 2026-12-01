@@ -171,11 +171,15 @@
 
   // 실제로 보이는 윤곽(앞면 기준)에 가깝게 잡아 화면을 꽉 채웁니다.
   const FIT_POINTS = [];
-  for (const x of [-3.36, 3.36]) {
-    FIT_POINTS.push([x, 5.54, 2.03]);   // 간판 위
-    FIT_POINTS.push([x, 4.18, -2.05]);  // 유리 상자 위(뒤)
-    FIT_POINTS.push([x, -1.02, 2.3]);   // 받침 아래(앞)
-    FIT_POINTS.push([x, -1.02, -2.26]); // 받침 아래(뒤)
+  function updateFitMachine() {
+    FIT_POINTS.length = 0;
+    const X = BOX.hx + 0.36;
+    for (const x of [-X, X]) {
+      FIT_POINTS.push([x, BOX.top + 1.0, 2.03]);   // 간판 위
+      FIT_POINTS.push([x, BOX.top + 0.03, -2.05]); // 유리 상자 위(뒤)
+      FIT_POINTS.push([x, -1.02, 2.3]);            // 받침 아래(앞)
+      FIT_POINTS.push([x, -1.02, -2.26]);          // 받침 아래(뒤)
+    }
   }
 
   function setBasis(dist) {
@@ -218,13 +222,17 @@
   function fitBoxToScreen() {
     const full = ((S.uiSettings || {}).view !== 'machine');
     let hx = 3.0;
+    const newTop = full ? 4.15 : 5.8;   // 기계 전체 보기: 세로로 길게
+    if (!full) hx = 2.7;
     if (full && W && H) {
       // 앞유리 높이(바닥~천장)와 화면 비율로 필요한 폭 계산 (원근 때문에 약간 덜 넓게)
-      hx = clamp((BOX.top - 0.4) * (W / H) / 2 * 0.97, 3.0, 5.2);
+      hx = clamp((4.15 - 0.4) * (W / H) / 2 * 0.97, 3.0, 5.2);
     }
-    if (Math.abs(hx - lastHx) < 0.02 && FIT_FULL.length) return false;
+    if (Math.abs(hx - lastHx) < 0.02 && FIT_FULL.length && BOX.top === newTop && FIT_POINTS.length) return false;
     lastHx = hx;
     BOX.hx = hx;
+    BOX.top = newTop;
+    updateFitMachine();
     PILE.spanX = 2 * hx - 1.4;
     CHUTE.x1 = hx - 0.28;
     CHUTE.x0 = CHUTE.x1 - 1.0;
@@ -658,21 +666,19 @@
     // 상자 바닥 전체(앞유리 바로 뒤·양옆 벽까지)를 구슬로 채움
     const m = PILE.r + 0.04;
     const x0 = -BOX.hx + m, x1 = BOX.hx - m;
-    const z0 = -BOX.hz + m, z1 = BOX.hz - PILE.r * 0.98;   // 앞유리에 닿을 만큼 앞까지
+    const z0 = -BOX.hz + m, z1 = BOX.hz - m;   // 앞유리 바로 뒤까지 (유리 밖으로는 안 나감)
     const step = PILE.r * 1.92;   // 살짝 촘촘하게 (빈틈 없게)
     const cols = Math.max(2, Math.round((x1 - x0) / step) + 1);
     const rows = Math.max(2, Math.round((z1 - z0) / step) + 1);
     for (let layer = 0; layer < 4; layer++) {
-      // 층마다 반 칸 어긋나게 (위층 구슬이 아래 구슬 사이 골에 앉음)
-      const sx = layer % 2 ? step * 0.5 : 0, sz = layer % 2 ? step * 0.5 : 0;
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const z = z0 + r * ((z1 - z0) / (rows - 1)) + sz + rand(-0.05, 0.05);
-          // 앞쪽 줄은 양옆 끝까지 조금 더 넓게 (원근 때문에 앞 모서리가 비어 보이지 않게)
-          const wide = z > BOX.hz * 0.4 ? PILE.r * 1.1 : (z > 0 ? PILE.r * 0.5 : 0);
-          const xa = x0 - wide, xb = x1 + wide;
-          const x = xa + c * ((xb - xa) / (cols - 1)) + sx + rand(-0.05, 0.05);
-          if (x > xb + 0.01 || z > z1 + 0.01) continue;
+      // 층마다 반 칸 어긋나게 — 홀수 층은 칸 사이(골)에만 놓아 벽 밖으로 안 나가고 오른쪽 끝도 빈틈없이
+      const odd = layer % 2 === 1;
+      const nc = odd ? cols - 1 : cols, nr = odd ? rows - 1 : rows;
+      const dx = (x1 - x0) / (cols - 1), dz = (z1 - z0) / (rows - 1);
+      for (let r = 0; r < nr; r++) {
+        for (let c = 0; c < nc; c++) {
+          const x = clamp(x0 + (c + (odd ? 0.5 : 0)) * dx + rand(-0.04, 0.04), x0, x1);
+          const z = clamp(z0 + (r + (odd ? 0.5 : 0)) * dz + rand(-0.04, 0.04), z0, z1);
           // 가운데가 조금 더 높은 둔덕 (가장자리 위층은 덜 쌓음)
           const e = Math.pow(x / (BOX.hx), 2) * 0.8 + Math.pow(z / (BOX.hz), 2) * 0.6;
           // 앞쪽(카메라 쪽)은 빈 바닥이 안 보이게 2층까지 꽉, 위층은 가운데로 갈수록 높게
@@ -752,6 +758,12 @@
     }
     for (const c of capsules) {
       if (c.delay > 0) continue;
+      // 밀려도 기계 벽·앞유리 밖으로는 못 나감
+      const lx = BOX.hx - c.r, lz = BOX.hz - c.r;
+      if (c.x + c.ox > lx) { c.ox = lx - c.x; c.vx = Math.min(0, c.vx); }
+      if (c.x + c.ox < -lx) { c.ox = -lx - c.x; c.vx = Math.max(0, c.vx); }
+      if (c.z + c.oz > lz) { c.oz = lz - c.z; c.vz = Math.min(0, c.vz); }
+      if (c.z + c.oz < -lz) { c.oz = -lz - c.z; c.vz = Math.max(0, c.vz); }
       if (c.vx || c.vy || c.vz || c.ox || c.oy || c.oz) {
         const k = 120, d = 11;
         c.vx += (-c.ox * k - c.vx * d) * dt;
@@ -1551,8 +1563,8 @@
 
     // 천장 LED 라이트 바 (크게 보기에서는 안 보이게 — 벽이 위로 길게 이어지도록)
     if (((S.uiSettings || {}).view === 'machine')) for (const [yy, col, glow] of [
-      [3.92, 'rgba(255, 175, 235, 0.85)', 'rgba(255, 79, 168, 0.7)'],
-      [3.76, 'rgba(155, 240, 255, 0.75)', 'rgba(69, 233, 255, 0.65)']
+      [top - 0.23, 'rgba(255, 175, 235, 0.85)', 'rgba(255, 79, 168, 0.7)'],
+      [top - 0.39, 'rgba(155, 240, 255, 0.75)', 'rgba(69, 233, 255, 0.65)']
     ]) {
       line3([-hx + 0.16, yy, hz - 0.12], [hx - 0.16, yy, hz - 0.12], col, 3.0, glow, 24);
       line3([-hx + 0.16, yy, -hz + 0.12], [hx - 0.16, yy, -hz + 0.12], col, 2.2, glow, 16);
@@ -1759,7 +1771,7 @@
 
   function drawCrane() {
     const railX = BOX.hx - 0.16;
-    const railY = 3.96;
+    const railY = BOX.top - 0.19;
     const zNear = BOX.hz - 0.12;
     const fullView = ((S.uiSettings || {}).view !== 'machine');
     const bz = crane.z;
@@ -2070,163 +2082,25 @@
     line3([-hx, top, hz], [hx, top, hz], '#b8d8ff', 3.4);
   }
 
+  // 받침 — 조작 버튼·패널 없이 매끈한 캐비닛 (조작은 QR 휴대폰으로)
   function drawBase() {
-    const bx = BASE.x, y0 = BASE.y0, z = BASE.z;
-    // 1) 하단 캐비닛 앞면 (입체 메탈릭 퍼플·네이비 도장)
+    const bx = BOX.hx + 0.24, y0 = BASE.y0, z = BASE.z;
     const pTop = project([0, 0, z]);
     const pBot = project([0, y0, z]);
     const g = ctx.createLinearGradient(0, pTop ? pTop.y : H * 0.65, 0, pBot ? pBot.y : H);
     g.addColorStop(0, '#322368');
-    g.addColorStop(0.18, '#23184d');
-    g.addColorStop(0.75, '#130c2e');
+    g.addColorStop(0.25, '#23184d');
     g.addColorStop(1, '#090518');
     poly3([[-bx, y0, z], [bx, y0, z], [bx, 0, z], [-bx, 0, z]], g, 'rgba(175, 145, 255, 0.45)', 1.8);
-
-    // 옆면
     poly3([[bx, y0, z], [bx, y0, -z], [bx, 0, -z], [bx, 0, z]], 'rgba(12, 8, 28, 0.94)', 'rgba(120, 95, 210, 0.25)', 1);
     poly3([[-bx, y0, z], [-bx, y0, -z], [-bx, 0, -z], [-bx, 0, z]], 'rgba(12, 8, 28, 0.94)', 'rgba(120, 95, 210, 0.25)', 1);
-
-    // 2) 컨트롤 데크(조작부 선반) 상판 — 앞으로 살짝 튀어나온 아케이드 콘솔 데크
-    const deckZ = z + 0.34;
-    const deckY = -0.08;
-    const dg = ctx.createLinearGradient(0, pTop ? pTop.y - 15 : H * 0.64, 0, pTop ? pTop.y + 22 : H * 0.68);
-    dg.addColorStop(0, '#3f2e7e');
-    dg.addColorStop(0.5, '#291c58');
-    dg.addColorStop(1, '#181038');
-    poly3([[-bx, 0, z], [bx, 0, z], [bx * 0.96, deckY, deckZ], [-bx * 0.96, deckY, deckZ]], dg, 'rgba(255, 140, 225, 0.6)', 1.6);
-
-    // 컨트롤 데크 앞면 네온 범퍼 몰딩
-    poly3([[-bx * 0.96, deckY - 0.11, deckZ], [bx * 0.96, deckY - 0.11, deckZ], [bx * 0.96, deckY, deckZ], [-bx * 0.96, deckY, deckZ]], '#160e36', 'rgba(69, 233, 255, 0.65)', 1.5);
-    line3([-bx * 0.93, deckY - 0.05, deckZ + 0.01], [bx * 0.93, deckY - 0.05, deckZ + 0.01], '#ff4fa8', 3.4, 'rgba(255,79,168,0.95)', 22);
-
-    // 3) 데크 위 실사 3D 아케이드 볼탑 조이스틱 & LED 푸시버튼
-    const joyBase = project([-0.85, -0.02, z + 0.18]);
-    const joyTop = project([-0.85 + (crane.vx * 0.035), 0.22, z + 0.18 + (crane.vz * 0.035)]);
-    if (joyBase && joyTop) {
-      // 조이스틱 와셔(검은 원판)
-      ctx.beginPath();
-      ctx.ellipse(joyBase.x, joyBase.y, 0.17 * joyBase.s, 0.075 * joyBase.s, 0, 0, TAU);
-      ctx.fillStyle = '#0d0a1c';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(140, 220, 255, 0.5)';
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-
-      // 크롬 샤프트 막대
-      ctx.beginPath();
-      ctx.moveTo(joyBase.x, joyBase.y);
-      ctx.lineTo(joyTop.x, joyTop.y);
-      ctx.strokeStyle = '#d8e4ff';
-      ctx.lineWidth = Math.max(2.5, joyBase.s * 0.042);
-      ctx.lineCap = 'round';
-      ctx.stroke();
-
-      // 붉은 유광 볼탑(구슬 손잡이)
-      const br = 0.125 * joyTop.s;
-      const bg = ctx.createRadialGradient(joyTop.x - br * 0.35, joyTop.y - br * 0.35, 1, joyTop.x, joyTop.y, br);
-      bg.addColorStop(0, '#ffffff');
-      bg.addColorStop(0.25, '#ff7eb9');
-      bg.addColorStop(0.65, '#ff1f7a');
-      bg.addColorStop(1, '#7a0536');
-      ctx.fillStyle = bg;
-      ctx.shadowColor = 'rgba(255, 50, 140, 0.8)';
-      ctx.shadowBlur = 14;
-      ctx.beginPath();
-      ctx.arc(joyTop.x, joyTop.y, br, 0, TAU);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-    }
-
-    // 데크 위 발광 아케이드 버튼 2개 (시안 & 골드)
-    for (const [bxPos, bCol, bGlow] of [[0.45, '#45e9ff', 'rgba(69,233,255,0.85)'], [0.95, '#ffd76a', 'rgba(255,215,106,0.85)']]) {
-      const bp = project([bxPos, -0.01, z + 0.18]);
-      if (bp) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.ellipse(bp.x, bp.y + 2, 0.15 * bp.s, 0.072 * bp.s, 0, 0, TAU);
-        ctx.fillStyle = '#140f2d';
-        ctx.fill();
-
-        ctx.shadowColor = bGlow;
-        ctx.shadowBlur = 14;
-        ctx.beginPath();
-        ctx.ellipse(bp.x, bp.y - 1.5, 0.115 * bp.s, 0.054 * bp.s, 0, 0, TAU);
-        ctx.fillStyle = bCol;
-        ctx.fill();
-        ctx.restore();
-      }
-    }
-
-    // 4) 하단 네온 몰딩 & 스피커 그릴 & 코인 메커니즘
-    line3([-bx + 0.15, -0.88, z + 0.01], [bx - 0.15, -0.88, z + 0.01], 'rgba(69,233,255,0.55)', 2.2, 'rgba(69,233,255,0.6)', 14);
-
-    // 왼쪽 코인 도어 (금속 패널 + 발광 코인 투입구 + 디지털 크레딧 창)
-    poly3([[-2.72, -0.78, z + 0.01], [-1.58, -0.78, z + 0.01], [-1.58, -0.24, z + 0.01], [-2.72, -0.24, z + 0.01]], 'rgba(14, 10, 32, 0.95)', 'rgba(160, 145, 230, 0.45)', 1.5);
-    const cp = project([-2.15, -0.51, z + 0.02]);
-    if (cp) {
-      const s = cp.s;
-      // 코인 슬롯
-      ctx.fillStyle = 'rgba(255, 215, 106, 0.18)';
-      ctx.strokeStyle = '#ffd76a';
-      ctx.lineWidth = 1.6;
-      roundRect(cp.x - 0.36 * s, cp.y - 0.15 * s, 0.30 * s, 0.30 * s, 6);
-      ctx.fill();
-      ctx.stroke();
-
-      // 동전 투입 구멍
-      ctx.fillStyle = '#ff4fa8';
-      ctx.shadowColor = '#ff4fa8';
-      ctx.shadowBlur = 8;
-      ctx.fillRect(cp.x - 0.22 * s, cp.y - 0.07 * s, 0.025 * s, 0.14 * s);
-      ctx.shadowBlur = 0;
-
-      // FREE PLAY LED 배지
-      ctx.fillStyle = '#071a1e';
-      ctx.strokeStyle = 'rgba(69, 233, 255, 0.6)';
-      roundRect(cp.x + 0.02 * s, cp.y - 0.12 * s, 0.38 * s, 0.24 * s, 5);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#4dffa8';
-      ctx.font = `900 ${Math.max(7, 0.068 * s)}px ui-monospace, Consolas, monospace`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('FREE', cp.x + 0.21 * s, cp.y - 0.03 * s);
-      ctx.fillText('PLAY', cp.x + 0.21 * s, cp.y + 0.055 * s);
-    }
-
-    // 중앙 스테레오 스피커 그릴
-    const spk = project([-0.15, -0.52, z + 0.02]);
-    if (spk) {
-      ctx.fillStyle = 'rgba(200, 190, 255, 0.18)';
-      for (let r = -2; r <= 2; r++) {
-        for (let c = -6; c <= 6; c++) {
-          ctx.beginPath();
-          ctx.arc(spk.x + c * 0.075 * spk.s, spk.y + r * 0.055 * spk.s, Math.max(1, 0.014 * spk.s), 0, TAU);
-          ctx.fill();
-        }
-      }
-    }
-
-    // 5) 오른쪽 경품 배출구 도어 (입체 플랩 & 내부 네온 글로우)
-    const dx0 = 1.52, dx1 = 2.68, dy0 = -0.80, dy1 = -0.22;
-    poly3([[dx0, dy0, z + 0.01], [dx1, dy0, z + 0.01], [dx1, dy1, z + 0.01], [dx0, dy1, z + 0.01]], 'rgba(4, 3, 14, 0.97)', 'rgba(69, 233, 255, 0.72)', 2.0);
-    poly3([[dx0 + 0.07, dy0 + 0.06, z + 0.015], [dx1 - 0.07, dy0 + 0.06, z + 0.015], [dx1 - 0.07, dy1 - 0.06, z + 0.015], [dx0 + 0.07, dy1 - 0.06, z + 0.015]], 'rgba(20, 45, 72, 0.35)', 'rgba(150, 240, 255, 0.28)', 1.0);
-    const dp = project([(dx0 + dx1) / 2, (dy0 + dy1) / 2, z + 0.02]);
-    if (dp) {
-      ctx.save();
-      ctx.shadowColor = 'rgba(69, 233, 255, 0.8)';
-      ctx.shadowBlur = 10;
-      ctx.fillStyle = 'rgba(130, 245, 255, 0.75)';
-      ctx.font = `900 ${Math.max(8, 0.095 * dp.s)}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('✦ PRIZE OUT ✦', dp.x, dp.y);
-      ctx.restore();
-    }
+    // 네온 띠 두 줄 (똑똑똑 분홍·하늘)
+    line3([-bx * 0.94, -0.12, z + 0.01], [bx * 0.94, -0.12, z + 0.01], '#ff4fa8', 3, 'rgba(255,79,168,0.9)', 18);
+    line3([-bx * 0.94, y0 + 0.14, z + 0.01], [bx * 0.94, y0 + 0.14, z + 0.01], 'rgba(0,163,255,0.8)', 2.2, 'rgba(0,163,255,0.7)', 14);
   }
 
   function drawMarquee() {
-    const y0 = 4.42, y1 = 5.5, z = 2.03, x = 3.16;
+    const y0 = BOX.top + 0.27, y1 = y0 + 0.75, z = 2.03, x = BOX.hx + 0.16;
 
     // 상판
     poly3([[-x, y0, -1.72], [x, y0, -1.72], [x, y0, z], [-x, y0, z]], 'rgba(18,13,40,0.95)');
@@ -2280,10 +2154,10 @@
 
     // 똑똑똑 마크 + 타이틀 텍스트
     ctx.save();
-    const markH = panelH * 0.72;
+    const markH = panelH * 0.72 * 0.5;   // 똑똑똑 마크·글씨 50% 크기
     const markW = markImg.complete && markImg.naturalWidth ? markH * (markImg.naturalWidth / markImg.naturalHeight) : 0;
     const gap = panelH * 0.22;
-    let fontSize = Math.max(12, panelH * 0.42);
+    let fontSize = Math.max(8, panelH * 0.42 * 0.5);
     const FONT = '"Noto Sans KR", system-ui, "Malgun Gothic", sans-serif';
     ctx.font = `900 ${fontSize}px ${FONT}`;
     let tw = ctx.measureText('럭키 그랩').width;
@@ -2338,7 +2212,7 @@
     const { hx, hz, top } = BOX;
     poly3([[-hx, top, -hz], [hx, top, -hz], [hx, top, hz], [-hx, top, hz]], 'rgba(30,22,62,0.65)', 'rgba(150,215,255,0.3)', 1.2);
     // 상단 테두리 박스
-    poly3([[-hx - 0.1, top, hz], [hx + 0.1, top, hz], [hx + 0.1, 4.42, hz], [-hx - 0.1, 4.42, hz]], 'rgba(26,18,54,0.95)', 'rgba(150,215,255,0.25)', 1);
+    poly3([[-hx - 0.1, top, hz], [hx + 0.1, top, hz], [hx + 0.1, top + 0.27, hz], [-hx - 0.1, top + 0.27, hz]], 'rgba(26,18,54,0.95)', 'rgba(150,215,255,0.25)', 1);
   }
 
   function drawDust() {
