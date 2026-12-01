@@ -337,11 +337,13 @@
   /* --------------------------------------------------------------- sprites */
   const spriteCache = new Map();
   // 불투명 젖빛 유리구슬(frosted glass) — 속은 안 비치고, 빛이 안에서 퍼져 은은하게 빛남
-  function capsuleSprite(color, emoji) {
+  // variant: 구슬마다 다른 회전 모양 (0~23) — 같은 색이라도 글자 방향·위치가 섞여 보이게
+  function capsuleSprite(color, variant) {
     const col = color || BRAND[0];
-    const key = col + '|' + (emoji || '');
+    const v = Number(variant) || 0;
+    const key = col + '|' + v;
     if (spriteCache.has(key)) return spriteCache.get(key);
-    const SZ = 240;
+    const SZ = 200;
     const c = document.createElement('canvas');
     c.width = c.height = SZ;
     const g = c.getContext('2d');
@@ -369,14 +371,25 @@
     g.fillStyle = inner;
     g.fillRect(0, 0, SZ, SZ);
 
-    // 3) '똑' 글자 — 젖빛 유리 속에 있는 것처럼 살짝 흐리게
+    // 3) '똑' 글자 — 구슬이 굴러 돌아간 것처럼 방향·위치를 구슬마다 다르게
+    //    (가장자리 쪽으로 갈수록 둥근 면을 따라 눌려 보이고 흐려짐)
     const tt = TTOK[col];
     if (tt && tt.complete && tt.naturalWidth) {
+      const rot = v * 2.39996;                       // 황금각으로 골고루 섞인 회전
+      const offMag = [0, 0.2, 0.34, 0.48, 0.12, 0.4][v % 6] * R;
+      const offAng = v * 1.7 + 0.6;
+      const ox = Math.cos(offAng) * offMag, oy = Math.sin(offAng) * offMag;
+      const squash = 1 - (offMag / R) * 0.62;       // 둥근 면을 따라 눌림
       const th = R * 1.15, tw = th * (tt.naturalWidth / tt.naturalHeight);
       g.save();
-      g.globalAlpha = 0.88;
-      try { g.filter = 'blur(1.2px)'; } catch (e) { /* noop */ }
-      g.drawImage(tt, cx - tw / 2, cy - th / 2 + R * 0.04, tw, th);
+      g.globalAlpha = 0.88 - (offMag / R) * 0.35;
+      try { g.filter = 'blur(' + (1.2 + (offMag / R) * 1.6).toFixed(1) + 'px)'; } catch (e) { /* noop */ }
+      g.translate(cx + ox, cy + oy);
+      g.rotate(offAng);
+      g.scale(squash, 1);
+      g.rotate(-offAng);
+      g.rotate(rot);
+      g.drawImage(tt, -tw / 2, -th / 2, tw, th);
       g.restore();
     }
 
@@ -462,6 +475,7 @@
             r: PILE.r * rand(0.93, 1.05),
             prize: pilePrize(),
             color: brandColor(),
+            variant: Math.floor(Math.random() * 24),   // 글자 회전 모양
             phase: Math.random() * TAU,
             // 쏟아지기: 위에서 떨어져 통통 튀며 자리 잡기
             dy: 0, dvy: 0, delay: 0
@@ -581,42 +595,50 @@
   const GRIP = 0.5;       // 구슬을 쥐었을 때 집게 벌림 (손가락 끝이 구슬 표면에 닿는 정도)
   const HOLD_DY = 0.62;   // 쥐었을 때 집게 몸통 아래 구슬 중심까지 거리
 
-  function startGrabAnim(prize, playerLabel) {
+  // 인형뽑기 집게: 조준한 자리에서 그대로 수직으로 떨어짐 (구슬을 끌어오지 않음)
+  // canMiss=true 이면 가운데에 못 들어온 구슬은 미끄러져 놓침
+  function startGrabAnim(prize, playerLabel, canMiss) {
     if (anim) return;
-    // 집게 아래에서 해당 경품 캡슐 찾기 (없으면 가장 가까운 캡슐)
+    // 집게 바로 아래에서 가장 먼저 닿는 구슬 (가깝고 위에 있는 것)
     let target = null, best = Infinity;
     for (const c of capsules) {
       if (c.delay > 0 || c.dy > 0) continue;
-      if (c.prize && c.prize.id === prize.id) {
-        // 가깝고 위에 있는 구슬일수록 좋음 (깊이 묻힌 구슬은 피함)
-        const d = Math.hypot(c.x - crane.x, c.z - crane.z) - c.y * 1.6;
-        if (d < best) { best = d; target = c; }
-      }
+      const d = Math.hypot(c.x + c.ox - crane.x, c.z + c.oz - crane.z);
+      if (d > 0.75) continue;
+      const score = d - c.y * 0.55;
+      if (score < best) { best = score; target = c; }
     }
-    if (!target) {
+    const off = target ? Math.hypot(target.x + target.ox - crane.x, target.z + target.oz - crane.z) : 9;
+    // 가운데(집게 발 안)에 들어왔으면 잡힘, 가장자리면 확률, 멀면 놓침
+    let success;
+    if (!canMiss) success = !!target;
+    else if (off < 0.2) success = Math.random() < 0.93;
+    else if (off < 0.42) success = Math.random() < 1 - (off - 0.2) / 0.22 * 0.85;
+    else success = false;
+    if (!target) success = false;
+    // 서버 모드(무조건 당첨)에서 대상이 없으면 가장 가까운 구슬
+    if (!canMiss && !target) {
       for (const c of capsules) {
-        const d = Math.hypot(c.x - crane.x, c.z - crane.z) - c.y * 1.6;
+        const d = Math.hypot(c.x - crane.x, c.z - crane.z);
         if (d < best) { best = d; target = c; }
       }
+      success = !!target;
     }
+    const topY = target ? target.y + target.oy : 0.4;
     anim = {
-      t: 0,
-      prize,
-      playerLabel,
+      t: 0, phase: 'open', pt: 0,
+      prize, playerLabel, canMiss: !!canMiss, success,
       target,
       color: target ? target.color : brandColor(),
-      cx: target ? target.x : crane.x,
-      cz: target ? target.z : crane.z,
-      grabY: target ? target.y + target.oy + HOLD_DY : 1.0,
-      ball: null,   // 쥔 구슬의 실제 위치·속도 (무게감 흔들림)
-      startX: crane.x,
-      startZ: crane.z,
+      variant: target ? target.variant : 0,
+      cx: crane.x, cz: crane.z,
+      // 성공: 구슬을 손가락 사이에 감쌀 높이까지 / 실패: 구슬 윗면에 걸려 더 못 내려감
+      grabY: success ? topY + HOLD_DY : (target && off < 0.6 ? topY + 0.95 - off * 0.4 : 0.95),
+      vy: 0, bounce: 0, impacted: false,
+      ball: null,
       startHub: crane.hubY,
-      held: false,
-      droppedSent: false,
-      grabbedCapsule: null,
-      capsulePos: null,
-      sparkled: false
+      held: false, dropped: false, droppedSent: false,
+      grabbedCapsule: null, capsulePos: null
     };
   }
 
@@ -649,134 +671,168 @@
 
   function updateAnim(dt) {
     const a = anim;
-    const T = TIMELINE;
-
-    if (a.t === 0 && a.target) nudgePile(a.cx, a.cz, 0.08);
     a.t += dt;
-    const t = a.t;
-    const prevX = crane.x, prevZ = crane.z;
+    a.pt += dt;
+    const prevX = crane.x;
+    const next = (ph) => { a.phase = ph; a.pt = 0; };
     const easeOutQuart = (x) => 1 - Math.pow(1 - x, 4);
-    const easeInQuad = (x) => x * x;
 
-    if (t < T.openEnd) {
-      // 다가가면서 손을 펼침
-      const k = t / T.openEnd;
-      crane.open = lerp(0.55, 1.15, easeOut(k));
-      crane.x = lerp(a.startX, a.cx, easeInOut(k) * 0.6);
-      crane.z = lerp(a.startZ, a.cz, easeInOut(k) * 0.6);
-      crane.hubY = lerp(a.startHub, 2.95, easeOut(k));
-    } else if (t < T.descendEnd) {
-      // 내려가기: 처음엔 빠르게, 구슬 가까이에선 조심스럽게 천천히
-      const k = (t - T.openEnd) / (T.descendEnd - T.openEnd);
-      crane.open = 1.15;
-      crane.x = lerp(lerp(a.startX, a.cx, 0.6), a.cx, easeInOut(Math.min(1, k * 1.4)));
-      crane.z = lerp(lerp(a.startZ, a.cz, 0.6), a.cz, easeInOut(Math.min(1, k * 1.4)));
-      crane.hubY = lerp(2.95, a.grabY, easeOutQuart(k));
-      pushPile(crane.x, crane.z, crane.hubY - 0.95, crane.open, dt, a.target);
-    } else if (t < T.closeEnd) {
-      // 감싸 쥐기: 손가락이 오므라들다 구슬 표면에 닿으며 부드럽게 멈춤
-      const k = (t - T.descendEnd) / (T.closeEnd - T.descendEnd);
-      crane.hubY = a.grabY;
-      crane.open = lerp(1.15, GRIP, easeOutQuart(k));
-      pushPile(crane.x, crane.z, crane.hubY - 0.95, crane.open, dt * 0.5, a.target);
-      // 손가락이 닿기 시작하면 구슬이 살짝 가운데로 끌려옴
-      if (a.target && !a.held) {
-        const tg = a.target, pull = easeInQuad(k) * 0.9;
-        tg.ox = lerp(tg.ox, a.cx - tg.x, pull * dt * 6);
-        tg.oz = lerp(tg.oz, a.cz - tg.z, pull * dt * 6);
+    switch (a.phase) {
+      case 'open': {          // 1) 버튼 → 집게가 덜컥 벌어짐
+        const k = Math.min(1, a.pt / 0.28);
+        crane.open = lerp(0.55, 1.15, easeOut(k));
+        crane.hubY = a.startHub + Math.sin(k * Math.PI) * 0.03;
+        if (k >= 1) next('drop');
+        break;
       }
-      if (k > 0.8 && !a.held) {
-        a.held = true;
-        if (a.target) {
-          const tg = a.target;
-          a.ball = { x: tg.x + tg.ox, y: tg.y + tg.oy, z: tg.z + tg.oz, vx: 0, vy: 0, vz: 0 };
-          a.grabbedCapsule = tg;
-          capsules.splice(capsules.indexOf(tg), 1);   // 쥔 구슬은 더미에서 빠짐 (주변은 아래에서 살짝)
-          nudgePile(tg.x, tg.z, 0.35);
-          Sound.clack();
+      case 'drop': {          // 2) 무게로 수직 낙하 (점점 빨라짐)
+        a.vy -= 9.5 * dt;
+        crane.hubY += a.vy * dt;
+        crane.open = 1.15;
+        pushPile(crane.x, crane.z, crane.hubY - 0.95, crane.open, dt, a.success ? a.target : null);
+        if (crane.hubY <= a.grabY) {
+          crane.hubY = a.grabY;
+          a.impactV = Math.min(3, -a.vy);
+          a.vy = 0;
+          Sound.thud();
+          // 쿵! 부딪힌 자리 주변 구슬이 튕겨 흔들림
+          nudgePile(crane.x, crane.z, 0.6 + a.impactV * 0.25);
+          next('impact');
         }
+        break;
       }
-    } else if (t < T.tenseEnd) {
-      // 힘주기: 줄이 팽팽해지며 몸통이 살짝 내려앉았다가
-      const k = (t - T.closeEnd) / (T.tenseEnd - T.closeEnd);
-      crane.open = GRIP - 0.03 * Math.sin(k * Math.PI);
-      crane.hubY = a.grabY - 0.035 * Math.sin(k * Math.PI);
-    } else if (t < T.liftEnd) {
-      // 무게감 있는 들어 올리기: 천천히 시작해 점점 빨라졌다 위에서 부드럽게 멈춤
-      const k = (t - T.tenseEnd) / (T.liftEnd - T.tenseEnd);
-      crane.open = GRIP;
-      const e = k < 0.5 ? 2 * k * k * k * 1.6 * (k < 0.25 ? 0.6 : 1) : easeInOut(k);
-      crane.hubY = lerp(a.grabY, 3.50, clamp(easeInOut(k) * 0.85 + e * 0.15, 0, 1));
-      if (k < 0.3) nudgePile(a.cx, a.cz, 0.12);   // 빠져나간 자리로 주변 구슬이 들썩
-    } else if (t < T.travelEnd) {
-      const k = (t - T.liftEnd) / (T.travelEnd - T.liftEnd);
-      const e = easeInOut(k);
-      crane.x = lerp(a.cx, CHUTE_C[0], e);
-      crane.z = lerp(a.cz, CHUTE_C[2] - 0.05, e);
-      crane.hubY = 3.50 + Math.sin(k * Math.PI) * 0.04;
-      crane.open = GRIP;
-    } else if (t < T.releaseEnd) {
-      const k = (t - T.travelEnd) / (T.releaseEnd - T.travelEnd);
-      crane.hubY = lerp(3.50, 3.10, easeInOut(Math.min(1, k * 1.6)));
-      crane.open = k > 0.5 ? lerp(GRIP, 1.1, easeOut((k - 0.5) / 0.5)) : GRIP;
-      if (a.held && !a.dropped && k > 0.58) {
-        a.dropped = true;
-        const cp = a.capsulePos || heldPosition();
-        falling = {
-          x: cp[0], y: cp[1], z: cp[2],
-          vy: a.ball ? a.ball.vy : 0, prize: a.prize, color: a.color, life: 1
-        };
-        a.capsulePos = null;
-        a.held = false;
-        Sound.thud();
+      case 'impact': {        // 3) 금속성 반동 — 살짝 튕겼다가 가라앉음
+        const k = a.pt / 0.32;
+        crane.hubY = a.grabY + Math.exp(-k * 4) * Math.sin(k * Math.PI * 2.2) * 0.05 * (a.impactV || 1);
+        crane.open = 1.15 + Math.exp(-k * 4) * Math.sin(k * Math.PI * 3) * 0.06;
+        if (k >= 1) { crane.hubY = a.grabY; next('close'); }
+        break;
       }
-    } else if (t < T.homeEnd) {
-      const k = (t - T.releaseEnd) / (T.homeEnd - T.releaseEnd);
-      const e = easeInOut(k);
-      crane.open = lerp(1.1, 0.55, e);
-      crane.hubY = lerp(3.10, 2.72, e);
-      crane.x = lerp(CHUTE_C[0], 0.9, e);
-      crane.z = lerp(CHUTE_C[2] - 0.05, 0.25, e);
-    } else {
-      // 마무리
-      if (!a.droppedSent) {
-        a.droppedSent = true;
-        if (S.connected) net.send({ type: 'grab_done' });
-        else finishStandaloneGrab(a.prize, a.playerLabel);
-        celebrate(a.prize, a.playerLabel);
+      case 'close': {         // 4) 기계 장력으로 오므라듦
+        const k = Math.min(1, a.pt / 0.62);
+        if (a.success) {
+          // 손가락이 구슬 곡면에 닿으면 거기서 멈춤 — 가운데 쪽으로 살짝 밀려 들어옴(발이 미는 만큼만)
+          crane.open = lerp(1.15, GRIP, easeOutQuart(k));
+          const tg = a.target;
+          if (tg && !a.held) {
+            tg.ox = lerp(tg.ox, crane.x - tg.x, k * 0.18);
+            tg.oz = lerp(tg.oz, crane.z - tg.z, k * 0.18);
+          }
+          if (k >= 1 && !a.held) {
+            a.held = true;
+            if (tg) {
+              a.ball = { x: tg.x + tg.ox, y: tg.y + tg.oy, z: tg.z + tg.oz, vx: 0, vy: 0, vz: 0 };
+              a.grabbedCapsule = tg;
+              capsules.splice(capsules.indexOf(tg), 1);
+              nudgePile(tg.x, tg.z, 0.3);
+            }
+            Sound.clack();
+            next('tense');
+          }
+        } else {
+          // 놓침: 발끝이 매끈한 표면을 긁고 미끄러지며 빈손으로 닫힘, 구슬은 밀려 굴러감
+          crane.open = lerp(1.15, 0.2, easeInOut(k));
+          const tg = a.target;
+          if (tg && k > 0.25 && k < 0.8) {
+            const dx = (tg.x + tg.ox) - crane.x, dz = (tg.z + tg.oz) - crane.z;
+            const d = Math.hypot(dx, dz) || 0.001;
+            tg.vx += (dx / d) * 9 * dt; tg.vz += (dz / d) * 9 * dt; tg.vy += 3 * dt;
+            if (!a.slipSound) { a.slipSound = true; Sound.clack(); }
+          }
+          if (k >= 1) next('tense');
+        }
+        break;
       }
-      anim = null;
-      crane.open = 0.55;
-      return;
+      case 'tense': {         // 5) 줄이 팽팽해지며 잠깐 버팀 (무게감)
+        const k = Math.min(1, a.pt / (a.success ? 0.25 : 0.15));
+        crane.hubY = a.grabY - (a.success ? 0.035 : 0.01) * Math.sin(k * Math.PI);
+        if (k >= 1) next('lift');
+        break;
+      }
+      case 'lift': {          // 6) 들어 올림 — 쥐었으면 천천히 묵직하게, 빈손이면 가볍게
+        const dur = a.success ? 1.0 : 0.75;
+        const k = Math.min(1, a.pt / dur);
+        const e = a.success ? (k < 0.3 ? 0.5 * k * k / 0.3 : 0.5 * 0.3 + (easeInOut(k) - easeInOut(0.3)) * (1 - 0.15) / (1 - easeInOut(0.3))) : easeInOut(k);
+        crane.hubY = lerp(a.grabY, 3.5, clamp(a.success ? Math.max(e, easeInOut(k) * 0.9) : e, 0, 1));
+        if (a.success && k < 0.3) nudgePile(a.cx, a.cz, 0.1);
+        if (k >= 1) next(a.success ? 'travel' : 'missHome');
+        break;
+      }
+      case 'travel': {        // 7) 배출구로
+        const k = Math.min(1, a.pt / 0.95);
+        const e = easeInOut(k);
+        crane.x = lerp(a.cx, CHUTE_C[0], e);
+        crane.z = lerp(a.cz, CHUTE_C[2] - 0.05, e);
+        crane.hubY = 3.5 + Math.sin(k * Math.PI) * 0.04;
+        crane.open = GRIP;
+        if (k >= 1) next('release');
+        break;
+      }
+      case 'release': {
+        const k = Math.min(1, a.pt / 0.5);
+        crane.hubY = lerp(3.5, 3.1, easeInOut(Math.min(1, k * 1.6)));
+        crane.open = k > 0.5 ? lerp(GRIP, 1.1, easeOut((k - 0.5) / 0.5)) : GRIP;
+        if (a.held && !a.dropped && k > 0.58) {
+          a.dropped = true;
+          const cp = a.capsulePos || heldPosition();
+          falling = { x: cp[0], y: cp[1], z: cp[2], vy: a.ball ? a.ball.vy : 0, prize: a.prize, color: a.color, variant: a.variant, life: 1 };
+          a.capsulePos = null;
+          a.held = false;
+          Sound.thud();
+        }
+        if (k >= 1) {
+          if (!a.droppedSent) {
+            a.droppedSent = true;
+            if (S.connected) net.send({ type: 'grab_done' });
+            else finishStandaloneGrab(a.prize, a.playerLabel);
+            celebrate(a.prize, a.playerLabel);
+          }
+          next('home');
+        }
+        break;
+      }
+      case 'home': {
+        const k = Math.min(1, a.pt / 0.7);
+        const e = easeInOut(k);
+        crane.open = lerp(1.1, 0.55, e);
+        crane.hubY = lerp(3.1, 2.72, e);
+        crane.x = lerp(CHUTE_C[0], 0.9, e);
+        crane.z = lerp(CHUTE_C[2] - 0.05, 0.25, e);
+        if (k >= 1) { anim = null; crane.open = 0.55; return; }
+        break;
+      }
+      case 'missHome': {      // 놓친 뒤: 제자리 높이로 돌아오며 집게를 다시 벌림
+        const k = Math.min(1, a.pt / 0.5);
+        crane.hubY = lerp(3.5, 2.72, easeInOut(k));
+        crane.open = lerp(0.2, 0.55, easeInOut(k));
+        if (k >= 1) {
+          anim = null;
+          crane.open = 0.55;
+          if (!S.connected) missStandaloneGrab(a.playerLabel);
+          return;
+        }
+        break;
+      }
     }
 
     // 옮길 때 집게가 진자처럼 살짝 흔들림
     const vx = (crane.x - prevX) / Math.max(dt, 1e-3);
     crane.sway = lerp(crane.sway, -vx * 0.35, Math.min(1, dt * 5));
 
-    // 쥔 구슬: 집게 손 안의 자리로 스프링처럼 따라옴 → 들어 올릴 때 무게로 살짝 처졌다 따라오고 흔들림
+    // 쥔 구슬: 손 안의 자리로 스프링처럼 따라옴 → 무게로 살짝 처졌다 따라오며 흔들림
     if (a.held && a.ball) {
       const hp = heldPosition();
       const b = a.ball, k = 140, d = 16;
       b.vx += ((hp[0] - b.x) * k - b.vx * d) * dt;
-      b.vy += ((hp[1] - b.y) * k - b.vy * d - 2.2) * dt;   // 아래로 끌리는 무게
+      b.vy += ((hp[1] - b.y) * k - b.vy * d - 2.2) * dt;
       b.vz += ((hp[2] - b.z) * k - b.vz * d) * dt;
       b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
-      // 손가락 밖으로는 못 빠져나가게
       const ox = b.x - hp[0], oy = b.y - hp[1], oz = b.z - hp[2];
       const off = Math.hypot(ox, oy, oz);
       if (off > 0.07) { const f = 0.07 / off; b.x = hp[0] + ox * f; b.y = hp[1] + oy * f; b.z = hp[2] + oz * f; }
       a.capsulePos = [b.x, b.y, b.z];
-    } else if (a.held) {
-      a.capsulePos = heldPosition();
     }
     if (falling) updateFalling(dt);
-    if (!a.droppedSent && a.dropped && t > T.releaseEnd - 0.02) {
-      a.droppedSent = true;
-      if (S.connected) net.send({ type: 'grab_done' });
-      else finishStandaloneGrab(a.prize, a.playerLabel);
-      celebrate(a.prize, a.playerLabel);
-    }
   }
 
   function heldPosition() {
@@ -1132,7 +1188,7 @@
     for (const { c, p } of list) {
       const R = c.r * p.s;
       if (R < 0.7) continue;
-      const spr = capsuleSprite(c.color);   // 구슬 속 그림 없음
+      const spr = capsuleSprite(c.color, c.variant);
       // 접지 그림자
       // 젖빛 유리 아래로 구슬 색이 은은하게 번지는 빛
       ctx.save();
@@ -1164,11 +1220,11 @@
     }
   }
 
-  function drawHeldCapsule(pos, color, scale, prize) {
+  function drawHeldCapsule(pos, color, scale, variant) {
     const p = project(pos);
     if (!p) return;
     const R = PILE.r * p.s * (scale || 1);
-    const spr = capsuleSprite(color);
+    const spr = capsuleSprite(color, variant);
     ctx.drawImage(spr, p.x - R, p.y - R, R * 2, R * 2);
   }
 
@@ -1774,9 +1830,9 @@
     drawCapsules();
     drawAimRing();
     // 쥔 구슬을 먼저 그리고 집게 손가락을 위에 → 손가락이 구슬을 감싼 모습
-    if (anim && anim.capsulePos) drawHeldCapsule(anim.capsulePos, anim.color, 1, anim.prize);
+    if (anim && anim.capsulePos) drawHeldCapsule(anim.capsulePos, anim.color, 1, anim.variant);
     drawCrane();
-    if (falling) drawHeldCapsule([falling.x, falling.y, falling.z], falling.color, 1, falling.prize);
+    if (falling) drawHeldCapsule([falling.x, falling.y, falling.z], falling.color, 1, falling.variant);
     drawDust();
     drawGlassFront();
     drawFrameEdges();
@@ -1892,7 +1948,7 @@
         break;
       case 'grab_start':
         input.x = 0; input.z = 0;
-        startGrabAnim(msg.prize, msg.playerLabel);
+        startGrabAnim(msg.prize, msg.playerLabel, false);
         break;
       case 'result':
         S.phase = 'result';
@@ -2133,7 +2189,7 @@
     input.x = 0; input.z = 0; tp.x = 0; tp.z = 0;
     updateUI();
     publishRelay({ k: 'busy', label: S.activeLabel });
-    startGrabAnim(prize, S.activeLabel);
+    startGrabAnim(prize, S.activeLabel, true);
   }
 
   function finishStandaloneGrab(prize, playerLabel) {
@@ -2150,6 +2206,16 @@
       updateUI();
       publishRelay({ k: 'ready' });
     }, 3400);
+  }
+
+  // 놓침: 경품 재고는 그대로, 다시 도전할 수 있게
+  function missStandaloneGrab(playerLabel) {
+    S.phase = 'ready';
+    S.activeLabel = null;
+    updateUI();
+    flashNotice('아깝다! 구슬이 미끄러졌어요 — 다시 도전!');
+    publishRelay({ k: 'miss', label: playerLabel });
+    setTimeout(() => publishRelay({ k: 'ready' }), 300);
   }
 
   function resetPrizeStock() {

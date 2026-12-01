@@ -158,6 +158,11 @@
           toast('🎉 ' + msg.prize.name + ' 당첨!', 3200);
         }
         render();
+      } else if (msg.k === 'miss') {
+        clearTimeout(myGrabTimer);
+        if (S.myGrab) { S.myGrab = false; vibrate([60, 40, 60]); toast('아깝다! 구슬이 미끄러졌어요. 다시 도전!', 3200); }
+        S.phase = 'ready';
+        render();
       } else if (msg.k === 'ready') {
         S.phase = 'ready';
         S.myGrab = false;
