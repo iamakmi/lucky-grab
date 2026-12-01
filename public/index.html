@@ -8,7 +8,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;900&display=swap" />
-<link rel="stylesheet" href="css/display.css?v=202612012221" />
+<link rel="stylesheet" href="css/display.css?v=202612012224" />
 </head>
 <body>
 <div id="stage">
@@ -85,6 +85,13 @@
         <button id="adminCloseBtn" class="adm-close" type="button" aria-label="닫기">✕</button>
       </div>
       <div class="adm-row">
+        <label for="admSkin">🎨 기계 템플릿</label>
+        <select id="admSkin">
+          <option value="neon">똑똑똑 네온 (기본)</option>
+          <option value="concrete">콘크리트 크리스마스 (금·은 장식볼)</option>
+        </select>
+      </div>
+      <div class="adm-row">
         <label for="admView">화면 보기</label>
         <select id="admView">
           <option value="full">크게 보기 (기계 안쪽 가득)</option>
@@ -155,6 +162,6 @@
   });
 </script>
 <script src="vendor/qrcode.js"></script>
-<script src="js/display.js?v=202612012221"></script>
+<script src="js/display.js?v=202612012224"></script>
 </body>
 </html>

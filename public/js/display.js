@@ -68,7 +68,8 @@
     qrSize: 100,
     qrVisible: true,
     theme: 'auto',     // 분위기 템플릿: auto = 이번 달 자동
-    view: 'full'       // full = 기계 안쪽을 화면 가득 / machine = 기계 전체 모양
+    view: 'full',      // full = 기계 안쪽을 화면 가득 / machine = 기계 전체 모양
+    skin: 'neon'       // 기계 템플릿: neon = 똑똑똑 네온 / concrete = 콘크리트 크리스마스
   };
 
   function loadLocalUiSettings() {
@@ -360,11 +361,174 @@
     ctx.restore();
   }
 
+  /* ------------------------------------------------ 콘크리트 벽 질감 */
+  let concreteTex = null;
+  function concreteTexture() {
+    if (concreteTex) return concreteTex;
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = 768;
+    const g = c.getContext('2d');
+    g.fillStyle = '#9a968f';
+    g.fillRect(0, 0, c.width, c.height);
+    // 얼룩 (노출 콘크리트의 구름 같은 색 차이)
+    for (let i = 0; i < 70; i++) {
+      const x = Math.random() * c.width, y = Math.random() * c.height, r = 40 + Math.random() * 200;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      const dark = Math.random() < 0.5;
+      gr.addColorStop(0, dark ? 'rgba(60,58,54,0.10)' : 'rgba(225,222,214,0.10)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    // 고운 모래 알갱이
+    const id = g.getImageData(0, 0, c.width, c.height), d = id.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const n = (Math.random() - 0.5) * 18;
+      d[i] += n; d[i + 1] += n; d[i + 2] += n;
+    }
+    g.putImageData(id, 0, 0);
+    // 거푸집 이음선 + 폼타이 구멍 (노출 콘크리트 특유의 점 격자)
+    g.strokeStyle = 'rgba(70,68,64,0.25)';
+    g.lineWidth = 2;
+    for (let x = 0; x <= c.width; x += 256) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, c.height); g.stroke(); }
+    for (let y = 0; y <= c.height; y += 192) { g.beginPath(); g.moveTo(0, y); g.lineTo(c.width, y); g.stroke(); }
+    for (let x = 64; x < c.width; x += 128) {
+      for (let y = 48; y < c.height; y += 96) {
+        g.fillStyle = 'rgba(55,52,48,0.55)';
+        g.beginPath(); g.arc(x, y, 4.5, 0, TAU); g.fill();
+        g.fillStyle = 'rgba(230,226,218,0.35)';
+        g.beginPath(); g.arc(x - 1, y - 1.5, 2.2, 0, TAU); g.fill();
+      }
+    }
+    concreteTex = c;
+    return c;
+  }
+  // 3D 사각면(4점)에 질감 그리기 — 위·아래 변을 따라 가로 띠로 잘라 원근을 흉내
+  function drawTexturedQuad(pts, tex, shade) {
+    const P = pts.map(project);
+    if (P.some((q) => !q)) return;
+    poly3(pts, '#948f88');   // 바탕색 먼저 (띠 사이 틈이 비어 보이지 않게)
+    // P: 0=왼아래 1=오른아래 2=오른위 3=왼위
+    const strips = 24;
+    for (let i = 0; i < strips; i++) {
+      const u0 = i / strips, u1 = (i + 1) / strips;
+      const bl = { x: lerp(P[0].x, P[1].x, u0), y: lerp(P[0].y, P[1].y, u0) };
+      const br = { x: lerp(P[0].x, P[1].x, u1), y: lerp(P[0].y, P[1].y, u1) };
+      const tl = { x: lerp(P[3].x, P[2].x, u0), y: lerp(P[3].y, P[2].y, u0) };
+      const tr = { x: lerp(P[3].x, P[2].x, u1), y: lerp(P[3].y, P[2].y, u1) };
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(bl.x - 0.5, bl.y); ctx.lineTo(br.x + 0.5, br.y); ctx.lineTo(tr.x + 0.5, tr.y); ctx.lineTo(tl.x - 0.5, tl.y);
+      ctx.closePath();
+      ctx.clip();
+      // 띠 하나를 (왼위→오른위, 왼위→왼아래) 기준 아핀 변환으로
+      const sw = tex.width / strips;
+      const ax = (tr.x - tl.x) / sw, ay = (tr.y - tl.y) / sw;
+      const bx = (bl.x - tl.x) / tex.height, by = (bl.y - tl.y) / tex.height;
+      ctx.setTransform(DPR * ax, DPR * ay, DPR * bx, DPR * by, DPR * tl.x, DPR * tl.y);
+      ctx.drawImage(tex, i * sw, 0, sw + 1, tex.height, 0, 0, sw + 1, tex.height);
+      ctx.restore();
+    }
+    if (shade) poly3(pts, shade);
+  }
+
+  // 콘크리트 3면 벽 + 바닥 + 위에서 떨어지는 부드러운 빛
+  function drawConcreteInterior() {
+    const { hx, hz, top } = BOX;
+    const tex = concreteTexture();
+    const T = top + 1.2;
+    // 바닥
+    {
+      const pf = project([0, 0, hz]), pb = project([0, 0, -hz]);
+      const fg = ctx.createLinearGradient(0, pb ? pb.y : H * 0.7, 0, pf ? pf.y : H);
+      fg.addColorStop(0, '#7d7972');
+      fg.addColorStop(1, '#5d5a54');
+      poly3([[-hx, 0, hz], [hx, 0, hz], [hx, 0, -hz], [-hx, 0, -hz]], fg);
+    }
+    // 뒷벽 (가장 밝음)
+    drawTexturedQuad([[-hx, 0, -hz], [hx, 0, -hz], [hx, T, -hz], [-hx, T, -hz]], tex, null);
+    // 왼쪽·오른쪽 벽 (그늘)
+    drawTexturedQuad([[-hx, 0, hz], [-hx, 0, -hz], [-hx, T, -hz], [-hx, T, hz]], tex, 'rgba(20,18,16,0.28)');
+    drawTexturedQuad([[hx, 0, -hz], [hx, 0, hz], [hx, T, hz], [hx, T, -hz]], tex, 'rgba(20,18,16,0.36)');
+    // 위에서 내려오는 빛 + 모서리 어둠 (AO)
+    const pc = project([0, top * 0.8, -hz]);
+    if (pc) {
+      const lg = ctx.createRadialGradient(pc.x, pc.y, 0, pc.x, pc.y, Math.max(W, H) * 0.75);
+      lg.addColorStop(0, 'rgba(255,248,235,0.14)');
+      lg.addColorStop(1, 'rgba(0,0,0,0.22)');
+      ctx.fillStyle = lg;
+      ctx.fillRect(0, 0, W, H);
+    }
+    for (const x of [-hx, hx]) line3([x, 0, -hz], [x, T, -hz], 'rgba(40,38,34,0.45)', 3);
+    line3([-hx, 0.005, -hz], [hx, 0.005, -hz], 'rgba(40,38,34,0.5)', 3);
+    // 천장 쪽 거푸집 턱 (사진처럼 위쪽에 가로 띠)
+    poly3([[-hx, top - 0.05, -hz + 0.02], [hx, top - 0.05, -hz + 0.02], [hx, top + 0.2, -hz + 0.02], [-hx, top + 0.2, -hz + 0.02]], 'rgba(70,68,63,0.35)');
+  }
+
   /* --------------------------------------------------------------- sprites */
   const spriteCache = new Map();
   // 불투명 젖빛 유리구슬(frosted glass) — 속은 안 비치고, 빛이 안에서 퍼져 은은하게 빛남
+  // 금·은 크리스마스 장식볼 (콘크리트 템플릿) — 무광 흰·금, 줄무늬, 방울 뭉치
+  const ORN = ['#dfe4e8', '#d7c27d', '#e9ecef', '#cdb46a'];
+  function ornamentSprite(color, variant) {
+    const key = 'orn|' + color + '|' + variant;
+    if (spriteCache.has(key)) return spriteCache.get(key);
+    const SZ = 200, c = document.createElement('canvas');
+    c.width = c.height = SZ;
+    const g = c.getContext('2d');
+    const cx = SZ / 2, cy = SZ / 2, R = SZ / 2 - 8;
+    const style = variant % 8;   // 0~3 매끈한 무광, 4·5 줄무늬, 6 꽃잎 줄무늬, 7 방울 뭉치
+    const shadeBall = (x, y, r, col) => {
+      const b = g.createRadialGradient(x - r * 0.35, y - r * 0.45, r * 0.05, x, y, r);
+      b.addColorStop(0, mixHex(col, '#ffffff', 0.55));
+      b.addColorStop(0.55, col);
+      b.addColorStop(1, mixHex(col, '#3a352c', 0.45));
+      g.fillStyle = b;
+      g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    };
+    if (style === 7) {
+      // 방울 뭉치: 작은 구슬 7개
+      const rr = R * 0.42;
+      const pts = [[0, 0]].concat([0, 1, 2, 3, 4, 5].map((i) => [Math.cos(i * TAU / 6 + variant) * rr * 1.25, Math.sin(i * TAU / 6 + variant) * rr * 1.25]));
+      pts.sort((a, b) => a[1] - b[1]);
+      for (const [dx, dy] of pts) shadeBall(cx + dx, cy + dy, rr, color);
+    } else {
+      shadeBall(cx, cy, R, color);
+      if (style >= 4) {
+        g.save();
+        g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.clip();
+        g.translate(cx, cy);
+        g.rotate(variant * 0.7);
+        const n = style === 6 ? 10 : 7;
+        for (let i = 0; i < n; i++) {
+          // 공 표면을 따라 휘는 세로 줄무늬
+          const t = (i + 0.5) / n * 2 - 1;
+          g.beginPath();
+          g.ellipse(0, 0, Math.abs(t) * R + 1, R, 0, 0, TAU);
+          g.strokeStyle = style === 6 ? 'rgba(120,100,50,0.35)' : 'rgba(110,120,130,0.35)';
+          g.lineWidth = R * (style === 6 ? 0.06 : 0.09);
+          g.stroke();
+        }
+        g.restore();
+        // 줄무늬 입체감 다시
+        const o = g.createRadialGradient(cx - R * 0.35, cy - R * 0.45, R * 0.05, cx, cy, R);
+        o.addColorStop(0, 'rgba(255,255,255,0.35)');
+        o.addColorStop(0.6, 'rgba(255,255,255,0)');
+        o.addColorStop(1, 'rgba(40,35,25,0.3)');
+        g.fillStyle = o;
+        g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.fill();
+      }
+    }
+    spriteCache.set(key, c);
+    return c;
+  }
+
   // variant: 구슬마다 다른 회전 모양 (0~23) — 같은 색이라도 글자 방향·위치가 섞여 보이게
   function capsuleSprite(color, variant) {
+    if ((((S.uiSettings || {}).skin) === 'concrete')) {
+      const v = Number(variant) || 0;
+      return ornamentSprite(ORN[(BRAND.indexOf(color) + v) % ORN.length], v);
+    }
     const col = color || BRAND[0];
     const v = Number(variant) || 0;
     const key = col + '|' + v;
@@ -523,7 +687,14 @@
   }
 
   // 처음(또는 재고 채울 때) 구슬이 위에서 우르르 쏟아지게
+  // 집게 등장 연출: 'wait'(구슬 쏟아지는 중, 집게는 화면 위에 숨음) → 'enter'(내려옴) → 'done'
+  const intro = { state: 'wait', t: 0 };
+  function pileSettled() {
+    for (const c of capsules) if (c.delay > 0 || c.dy > 0.001 || Math.abs(c.dvy || 0) > 0.01) return false;
+    return true;
+  }
   function pourPile() {
+    if (!anim) { intro.state = 'wait'; intro.t = 0; crane.hubY = BOX.top + 2.4; }
     // 아래층부터, 가운데 위에서 쏟아지는 느낌으로 순서 정하기
     const order = capsules.slice().sort((a, b) => a.y - b.y);
     order.forEach((c, i) => {
@@ -851,6 +1022,24 @@
 
   function updateCrane(dt) {
     if (anim) { updateAnim(dt); return; }
+    if (intro.state !== 'done') {
+      // 구슬이 모두 자리 잡으면 집게가 위에서 스르륵 내려와 살짝 출렁이며 멈춤
+      crane.open = lerp(crane.open, 0.55, Math.min(1, dt * 6));
+      crane.po[0] = crane.po[1] = crane.po[2] = crane.open;
+      if (intro.state === 'wait') {
+        crane.hubY = BOX.top + 2.4;
+        if (pileSettled()) { intro.t += dt; if (intro.t > 0.35) { intro.state = 'enter'; intro.t = 0; } }
+      } else {
+        intro.t += dt;
+        const k = Math.min(1, intro.t / 1.3);
+        const e = 1 - Math.pow(1 - k, 3);
+        crane.hubY = lerp(BOX.top + 2.4, 2.72, e) + Math.sin(k * Math.PI * 3) * (1 - k) * 0.06;
+        crane.swayV += Math.sin(intro.t * 9) * (1 - k) * 0.6 * dt;
+        if (k >= 1) { intro.state = 'done'; crane.hubY = 2.72; }
+      }
+      crane.swayV *= Math.exp(-4 * dt); crane.sway += crane.swayV * dt;
+      return;
+    }
 
     const ix = clamp(input.x + kb.x + tp.x, -1, 1);
     const iz = clamp(input.z + kb.z + tp.z, -1, 1);
@@ -1402,12 +1591,15 @@
       poly3(wRight, 'rgba(200, 235, 255, 0.10)', 'rgba(160, 225, 255, 0.45)', 1.2);
       poly3(wFront, 'rgba(200, 235, 255, 0.14)', 'rgba(160, 225, 255, 0.5)', 1.2);
       // 테두리 네온 (똑똑똑 색: 하늘·분홍)
-      line3([x0, H, z0], [x1, H, z0], '#7fd3ff', 2.4, 'rgba(0,163,255,0.8)', 12);
-      line3([x0, H, z0], [x0, H, z1], '#7fd3ff', 2.4, 'rgba(0,163,255,0.8)', 12);
+      const cc = (((S.uiSettings || {}).skin) === 'concrete');
+      const e1 = cc ? 'rgba(235,235,230,0.8)' : '#7fd3ff', g1 = cc ? null : 'rgba(0,163,255,0.8)';
+      const e2 = cc ? 'rgba(215,194,125,0.9)' : '#ff6fc8', g2 = cc ? null : 'rgba(225,0,152,0.8)';
+      line3([x0, H, z0], [x1, H, z0], e1, 2.4, g1, 12);
+      line3([x0, H, z0], [x0, H, z1], e1, 2.4, g1, 12);
       line3([x1, H, z0], [x1, H * 0.55, z0], 'rgba(160,225,255,0.6)', 1.4);
       line3([x0, H, z1], [x0, H * 0.55, z1], 'rgba(160,225,255,0.6)', 1.4);
-      line3([x0, H * 0.55, z1], [x1, H * 0.55, z1], '#ff6fc8', 2.4, 'rgba(225,0,152,0.8)', 12);
-      line3([x1, H * 0.55, z0], [x1, H * 0.55, z1], '#ff6fc8', 2.4, 'rgba(225,0,152,0.8)', 12);
+      line3([x0, H * 0.55, z1], [x1, H * 0.55, z1], e2, 2.4, g2, 12);
+      line3([x1, H * 0.55, z0], [x1, H * 0.55, z1], e2, 2.4, g2, 12);
     }
   }
 
@@ -1450,7 +1642,7 @@
       ctx.translate(p.x, p.y + R * 0.8);
       ctx.scale(1, 0.38);
       const lg = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.3);
-      lg.addColorStop(0, c.color || '#ffffff');
+      lg.addColorStop(0, (((S.uiSettings || {}).skin) === 'concrete') ? '#fff4d8' : (c.color || '#ffffff'));
       lg.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = lg;
       ctx.beginPath();
@@ -1546,7 +1738,35 @@
 
     // 집게 본체 (실사 크롬 실린더 + 네온 파워 링 + 하단 황동 피벗 캡)
     const hp = project([crane.x + swayX * 0.4, crane.hubY, crane.z]);
-    if (hp) {
+    const concreteClaw = (((S.uiSettings || {}).skin) === 'concrete');
+    if (hp && concreteClaw) {
+      // 하얀 마디 원통 (사진처럼 세로로 긴 몸통) + 금색 띠
+      const r = 0.11 * CLAW_S * hp.s;
+      const top = project([crane.x + swayX * 0.4, crane.hubY + 0.62 * CLAW_S, crane.z]);
+      const yTop = top ? top.y : hp.y - r * 6;
+      const n = 9;
+      for (let i = 0; i < n; i++) {
+        const y0 = lerp(yTop, hp.y, i / n), y1 = lerp(yTop, hp.y, (i + 1) / n);
+        const g = ctx.createLinearGradient(hp.x - r, 0, hp.x + r, 0);
+        g.addColorStop(0, '#c9c3b6'); g.addColorStop(0.35, '#ffffff'); g.addColorStop(1, '#a9a396');
+        ctx.fillStyle = g;
+        roundRect(hp.x - r, y0 + 0.6, r * 2, (y1 - y0) - 1.2, r * 0.35);
+        ctx.fill();
+      }
+      // 금색 띠 (위·아래)
+      for (const yy of [yTop - r * 0.25, hp.y - r * 0.1]) {
+        const gg = ctx.createLinearGradient(hp.x - r * 1.15, 0, hp.x + r * 1.15, 0);
+        gg.addColorStop(0, '#8a7334'); gg.addColorStop(0.4, '#f1dc8e'); gg.addColorStop(1, '#7b652a');
+        ctx.fillStyle = gg;
+        roundRect(hp.x - r * 1.15, yy, r * 2.3, r * 0.5, r * 0.2);
+        ctx.fill();
+      }
+      // 아래 관절 박스 (짙은 금속)
+      ctx.fillStyle = '#3b3a38';
+      roundRect(hp.x - r * 0.9, hp.y + r * 0.35, r * 1.8, r * 0.9, r * 0.25);
+      ctx.fill();
+    }
+    if (hp && !concreteClaw) {
       const r = 0.23 * CLAW_S * hp.s;
       const g = ctx.createLinearGradient(hp.x - r, hp.y, hp.x + r, hp.y);
       g.addColorStop(0, '#4a5578');
@@ -1672,10 +1892,10 @@
       const pb = project(pr.b), pm = project(pr.m), pt = project(pr.t), ph = project(pr.h);
       const ps = project(pr.pist), pq = project(pr.pmid);
       if (!pb || !pm || !pt || !ph) continue;
-      const w = Math.max(2.4, pb.s * 0.05);
+      const w = Math.max(2.4, pb.s * 0.05) * (concreteClaw ? 0.62 : 1);   // 콘크리트 템플릿은 얇은 발
 
       // 유압 피스톤 (가운데 → 위팔 가운데): 굵은 실린더 + 가는 은색 막대
-      if (ps && pq) {
+      if (ps && pq && !concreteClaw) {
         const mx = lerp(ps.x, pq.x, 0.55), my = lerp(ps.y, pq.y, 0.55);
         ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(ps.x, ps.y); ctx.lineTo(mx, my);
@@ -1687,14 +1907,15 @@
       }
 
       // 위팔 판 (두꺼움) → 아래 손가락 판 (가늘어짐) → 갈고리
-      plate(pb, pm, w * 0.95, w * 0.8, '#5a6488', '#2c334f');
-      plate(pm, pt, w * 0.8, w * 0.55, '#6a75a0', '#2c334f');
-      plate(pt, ph, w * 0.55, w * 0.32, '#6a75a0', '#2c334f');
+      const c1 = concreteClaw ? '#5b5850' : '#5a6488', c2 = concreteClaw ? '#1f1e1c' : '#2c334f', c3 = concreteClaw ? '#6a665d' : '#6a75a0';
+      plate(pb, pm, w * 0.95, w * 0.8, c1, c2);
+      plate(pm, pt, w * 0.8, w * 0.55, c3, c2);
+      plate(pt, ph, w * 0.55, w * 0.32, c3, c2);
 
       // 갈고리 끝 고무 패드 (똑똑똑 노랑)
       ctx.beginPath();
       ctx.arc(ph.x, ph.y, w * 0.42, 0, TAU);
-      ctx.fillStyle = '#FFD600';
+      ctx.fillStyle = concreteClaw ? '#d8c27a' : '#FFD600';
       ctx.fill();
       ctx.lineWidth = Math.max(1, w * 0.14);
       ctx.strokeStyle = '#1d2236';
@@ -2082,9 +2303,16 @@
   }
 
   function drawScene() {
-    drawBackdrop();
-    drawFloorShadow();
-    drawInterior();
+    const concrete = (((S.uiSettings || {}).skin) === 'concrete');
+    if (concrete) {
+      ctx.fillStyle = '#2b2926';
+      ctx.fillRect(0, 0, W, H);
+      drawConcreteInterior();
+    } else {
+      drawBackdrop();
+      drawFloorShadow();
+      drawInterior();
+    }
     drawCapsules();
     drawChute('back');
     drawAimRing();
@@ -2093,9 +2321,11 @@
     drawCrane();
     if (falling) drawHeldCapsule([falling.x, falling.y, falling.z], falling.color, 1, falling.variant);
     drawChute('front');
-    drawDust();
-    drawGlassFront();
-    drawFrameEdges();
+    if (!concrete) {
+      drawDust();
+      drawGlassFront();
+      drawFrameEdges();
+    }
     if (!((S.uiSettings || {}).view !== 'machine')) drawTopCap();
     if (!((S.uiSettings || {}).view !== 'machine')) {   // 크게 보기에서는 받침·간판 없이 안쪽만
       drawBase();
@@ -2390,7 +2620,7 @@
 
   function tryLocalGrab(label) {
     Sound.init();
-    if (anim || S.phase === 'grabbing') return;
+    if (anim || S.phase === 'grabbing' || intro.state !== 'done') return;
     if (S.connected) {
       net.send({ type: 'grab' });
       return;
@@ -2438,7 +2668,7 @@
   }
 
   function startStandaloneGrab(playerLabel) {
-    if (anim || S.phase === 'grabbing') return;
+    if (anim || S.phase === 'grabbing' || intro.state !== 'done') return;
     const prize = pickStandalonePrize();
     if (!prize) {
       flashNotice('모든 경품이 소진되었습니다! 상단 🔄 버튼으로 재고를 채워 주세요.');
@@ -2840,6 +3070,11 @@
     }
     if (vChk) {
       vChk.addEventListener('change', () => applyUiSettings({ qrVisible: vChk.checked }, true));
+    }
+    const skSel = $('admSkin');
+    if (skSel) {
+      skSel.value = S.uiSettings.skin || 'neon';
+      skSel.addEventListener('change', () => { applyUiSettings({ skin: skSel.value }, true); spriteCache.clear(); });
     }
     const vwSel = $('admView');
     if (vwSel) vwSel.addEventListener('change', () => applyUiSettings({ view: vwSel.value }, true));
