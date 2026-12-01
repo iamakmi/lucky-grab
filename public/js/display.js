@@ -788,8 +788,9 @@
   }
 
   /* ----------------------------------------------------------------- crane */
+  const REST_Y = 3.3;   // 집게가 쉬는 높이 (위로 올림, 예전 2.72)
   const crane = {
-    x: 0, z: 0, hubY: 2.72,
+    x: 0, z: 0, hubY: REST_Y,
     vx: 0, vz: 0,
     open: 0.55,        // 0 = 다 붙음, 1 = 활짝 (평소 세 발 공통)
     po: [0.55, 0.55, 0.55],   // 발 3개 각각의 벌림 (뽑을 때는 발마다 따로 움직이고 따로 막힘)
@@ -1033,9 +1034,9 @@
         intro.t += dt;
         const k = Math.min(1, intro.t / 1.3);
         const e = 1 - Math.pow(1 - k, 3);
-        crane.hubY = lerp(BOX.top + 2.4, 2.72, e) + Math.sin(k * Math.PI * 3) * (1 - k) * 0.06;
+        crane.hubY = lerp(BOX.top + 2.4, REST_Y, e) + Math.sin(k * Math.PI * 3) * (1 - k) * 0.06;
         crane.swayV += Math.sin(intro.t * 9) * (1 - k) * 0.6 * dt;
-        if (k >= 1) { intro.state = 'done'; crane.hubY = 2.72; }
+        if (k >= 1) { intro.state = 'done'; crane.hubY = REST_Y; }
       }
       crane.swayV *= Math.exp(-4 * dt); crane.sway += crane.swayV * dt;
       return;
@@ -1055,7 +1056,7 @@
     crane.x = clamp(crane.x + crane.vx * dt, -(BOX.hx - 0.66), BOX.hx - 0.66);
     crane.z = clamp(crane.z + crane.vz * dt, -(BOX.hz - 0.3), 1.34);   // 뒤쪽 벽 끝까지 갈 수 있게
     crane.sway = lerp(crane.sway, (crane.x - prevX) * 6, Math.min(1, dt * 8));
-    crane.hubY = lerp(crane.hubY, 2.72 + Math.sin(nowSec() * 1.4) * 0.02, Math.min(1, dt * 4));
+    crane.hubY = lerp(crane.hubY, REST_Y + Math.sin(nowSec() * 1.4) * 0.02, Math.min(1, dt * 4));
     crane.open = lerp(crane.open, 0.55, Math.min(1, dt * 6));
     crane.po[0] = crane.po[1] = crane.po[2] = crane.open;
   }
@@ -1221,7 +1222,7 @@
         const k = Math.min(1, a.pt / 0.7);
         const e = easeInOut(k);
         allPo(lerp(1.1, 0.55, e));
-        crane.hubY = lerp(3.1, 2.72, e);
+        crane.hubY = lerp(3.1, REST_Y, e);
         crane.x = lerp(CHUTE_C[0], 0.9, e);
         crane.z = lerp(CHUTE_C[2] - 0.05, 0.25, e);
         if (k >= 1) { anim = null; crane.open = 0.55; return; }
@@ -1230,7 +1231,7 @@
       case 'missHome': {      // 놓친 뒤: 빈손으로 제자리 높이로, 발을 다시 벌림
         if (!a.missFrom) a.missFrom = { y: crane.hubY, po: crane.po.slice() };
         const k = Math.min(1, a.pt / 0.55);
-        crane.hubY = lerp(a.missFrom.y, 2.72, easeInOut(k));
+        crane.hubY = lerp(a.missFrom.y, REST_Y, easeInOut(k));
         for (let i = 0; i < 3; i++) crane.po[i] = lerp(a.missFrom.po[i], 0.55, easeInOut(k));
         if (k >= 1) {
           anim = null;
