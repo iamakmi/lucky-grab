@@ -51,6 +51,13 @@
   const elBrandSub = $('brandSub');
   const elKbHint = $('kbHint');
 
+  // 크게 보기(정면 안쪽만)인지 — 검은 오락기 템플릿은 늘 정면 안쪽을 창에 꽉 채워 보여 줌
+  function isFullView() {
+    const u = S.uiSettings || {};
+    return u.skin === 'cabinet' || u.view !== 'machine';
+  }
+  const skinIs = (k) => ((S.uiSettings || {}).skin) === k;
+
   /* ---------------------------------------------------------------- state */
   const DEFAULT_PRIZES = [
     { id: 'americano', name: '스타벅스 아메리카노', color: '#34d399', emoji: '☕', weight: 30, quantity: 8, remaining: 8 },
@@ -150,8 +157,16 @@
     cur: { x: 0, y: 0, w: 1, h: 1 }
   };
 
+  // 검은 오락기: 가운데 세로로 긴 캐비닛, 그 안의 둥근 유리창
+  function cabinetLayout() {
+    const ch = H * 0.96, cw = Math.min(W * 0.92, ch * 0.56);
+    const cx = W / 2, top = H * 0.02;
+    const win = { x: cx - cw * 0.44, y: top + ch * 0.135, w: cw * 0.88, h: ch * 0.68 };
+    return { cab: { x: cx - cw / 2, y: top, w: cw, h: ch }, win, sign: { x: cx - cw * 0.4, y: top + ch * 0.02, w: cw * 0.8, h: ch * 0.085 }, door: { x: cx - cw * 0.44, y: top + ch * 0.835, w: cw * 0.88, h: ch * 0.14 } };
+  }
   function computeTargetRect() {
-    if (((S.uiSettings || {}).view !== 'machine')) {
+    if (skinIs('cabinet')) { const L = cabinetLayout(); return { x: L.win.x, y: L.win.y, w: L.win.w, h: L.win.h }; }
+    if (isFullView()) {
       // 크게 보기: 기계 안쪽이 화면을 거의 꽉 채움 (아래 경품 줄만 남김)
       return { x: 0, y: 0, w: W, h: H };
     }
@@ -183,7 +198,7 @@
   }
 
   function setBasis(dist) {
-    const full = ((S.uiSettings || {}).view !== 'machine');
+    const full = isFullView();
     cam.pitch = full ? 0.035 : (W / H < 0.95 ? 0.40 : 0.455);   // 크게 보기는 정면에서 보는 모양
     const ty = full ? 1.9 : 2.05;
     cam.eye = [0, ty + Math.sin(cam.pitch) * dist, Math.cos(cam.pitch) * dist];
@@ -213,18 +228,23 @@
   function updateFitFull() {
     FIT_FULL.length = 0;
     for (const x of [-BOX.hx, BOX.hx]) {
-      FIT_FULL.push([x, 0.45, BOX.hz]);   // 앞쪽 바닥 띠는 화면 아래로 (구슬로 꽉 찬 모양)
-      FIT_FULL.push([x, BOX.top - 0.45, BOX.hz]);   // 천장은 화면 밖으로 (줄만 보이게)
+      FIT_FULL.push([x, skinIs('cabinet') ? 0.02 : 0.45, BOX.hz]);   // 앞쪽 바닥 띠는 화면 아래로 (구슬로 꽉 찬 모양)
+      FIT_FULL.push([x, skinIs('cabinet') ? BOX.top : BOX.top - 0.45, BOX.hz]);   // 천장은 화면 밖으로 (오락기는 천장 조명까지 보임)
     }
   }
   // 크게 보기: 화면 가로·세로 비율에 맞춰 기계 상자 폭을 늘려 화면을 꽉 채움
   let lastHx = 3.0;
   function fitBoxToScreen() {
-    const full = ((S.uiSettings || {}).view !== 'machine');
+    const full = isFullView();
     let hx = 3.0;
-    const newTop = full ? 4.15 : 5.8;   // 기계 전체 보기: 세로로 길게
+    let newTop = full ? 4.15 : 5.8;   // 기계 전체 보기: 세로로 길게
     if (!full) hx = 2.7;
-    if (full && W && H) {
+    if (skinIs('cabinet') && W && H) {
+      // 창 비율에 맞춰: 폭은 집게·구슬이 놀 만큼, 높이는 창 세로에 맞춤
+      const L = cabinetLayout();
+      hx = 2.3;
+      newTop = clamp((hx * 2) / (L.win.w / L.win.h) * 0.98 + 0.05, 4.4, 9);
+    } else if (full && W && H) {
       // 앞유리 높이(바닥~천장)와 화면 비율로 필요한 폭 계산 (원근 때문에 약간 덜 넓게)
       hx = clamp((4.15 - 0.4) * (W / H) / 2 * 0.97, 3.0, 5.2);
     }
@@ -242,7 +262,7 @@
   }
   function measure() {
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (const p of (((S.uiSettings || {}).view !== 'machine') ? FIT_FULL : FIT_POINTS)) {
+    for (const p of (isFullView() ? FIT_FULL : FIT_POINTS)) {
       const q = project(p);
       if (!q) continue;
       if (q.x < minX) minX = q.x;
@@ -440,6 +460,116 @@
     if (shade) poly3(pts, shade);
   }
 
+  // 검은 오락기 안쪽: 밝은 흰 벽·천장 조명틀·스피커 망
+  function drawCabinetInterior() {
+    const { hx, hz, top } = BOX;
+    const grad = (a, b, c0, c1) => {
+      const pa = project(a), pb = project(b);
+      const g = ctx.createLinearGradient(pa ? pa.x : 0, pa ? pa.y : 0, pb ? pb.x : 0, pb ? pb.y : H);
+      g.addColorStop(0, c0); g.addColorStop(1, c1);
+      return g;
+    };
+    poly3([[-hx, 0, -hz], [hx, 0, -hz], [hx, top, -hz], [-hx, top, -hz]], grad([0, top, -hz], [0, 0, -hz], '#f4f4f2', '#dcdcda'));
+    poly3([[-hx, 0, hz], [-hx, 0, -hz], [-hx, top, -hz], [-hx, top, hz]], grad([-hx, top, hz], [-hx, top, -hz], '#cfcfcc', '#e8e8e6'));
+    poly3([[hx, 0, -hz], [hx, 0, hz], [hx, top, hz], [hx, top, -hz]], grad([hx, top, -hz], [hx, top, hz], '#e8e8e6', '#c9c9c6'));
+    poly3([[-hx, 0, hz], [hx, 0, hz], [hx, 0, -hz], [-hx, 0, -hz]], '#d8d8d5');
+    // 천장: 밝은 조명 패널 + 금속 테두리
+    poly3([[-hx, top, hz], [hx, top, hz], [hx, top, -hz], [-hx, top, -hz]], '#fbfbfa', 'rgba(120,120,118,0.6)', 2);
+    const inset = 0.32;
+    poly3([[-hx + inset, top - 0.01, hz - inset], [hx - inset, top - 0.01, hz - inset], [hx - inset, top - 0.01, -hz + inset], [-hx + inset, top - 0.01, -hz + inset]], 'rgba(255,255,255,1)', 'rgba(150,150,148,0.7)', 2.4);
+    // 뒷벽 위 금속 몰딩 + 스피커 망
+    poly3([[-hx, top - 0.38, -hz + 0.01], [hx, top - 0.38, -hz + 0.01], [hx, top - 0.18, -hz + 0.01], [-hx, top - 0.18, -hz + 0.01]], '#bdbdba', 'rgba(110,110,108,0.6)', 1);
+    for (const sx of [-0.55, 0.55]) {
+      for (let i = 0; i < 9; i++) for (let j = 0; j < 2; j++) {
+        const q = project([sx * hx + (i - 4) * 0.07, top - 0.3 + j * 0.06, -hz + 0.02]);
+        if (q) { ctx.fillStyle = 'rgba(70,70,70,0.55)'; ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(0.8, q.s * 0.012), 0, TAU); ctx.fill(); }
+      }
+    }
+    // 모서리 기둥 (은색)
+    for (const x of [-hx + 0.04, hx - 0.04]) line3([x, 0, -hz + 0.04], [x, top, -hz + 0.04], 'rgba(160,160,156,0.9)', 3);
+    // 위에서 내려오는 부드러운 빛
+    const pc = project([0, top, 0]);
+    if (pc) {
+      const lg = ctx.createRadialGradient(pc.x, pc.y, 0, pc.x, pc.y, Math.max(W, H) * 0.6);
+      lg.addColorStop(0, 'rgba(255,255,255,0.25)');
+      lg.addColorStop(1, 'rgba(0,0,0,0.12)');
+      ctx.fillStyle = lg;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  // 검은 오락기 몸체 (유리창 밖을 덮음): 위 네온 간판, 아래 경품 꺼내는 문
+  function drawCabinetFrame() {
+    const L = cabinetLayout(), C = L.cab, Wn = L.win;
+    ctx.save();
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    // 1) 바깥 배경 + 캐비닛 (창 부분은 뚫음)
+    ctx.beginPath();
+    ctx.rect(0, 0, W, H);
+    const rr = (x, y, w, h, r) => { ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); };
+    rr(Wn.x, Wn.y, Wn.w, Wn.h, Wn.w * 0.06);
+    const bg = ctx.createRadialGradient(W / 2, H * 0.4, 0, W / 2, H * 0.5, Math.max(W, H) * 0.8);
+    bg.addColorStop(0, '#24272b'); bg.addColorStop(1, '#0c0d0f');
+    ctx.fillStyle = bg;
+    ctx.fill('evenodd');
+    // 캐비닛 몸통
+    ctx.beginPath();
+    rr(C.x, C.y, C.w, C.h, C.w * 0.03);
+    rr(Wn.x, Wn.y, Wn.w, Wn.h, Wn.w * 0.06);
+    const body = ctx.createLinearGradient(C.x, 0, C.x + C.w, 0);
+    body.addColorStop(0, '#1a1b1d'); body.addColorStop(0.5, '#2a2c2f'); body.addColorStop(1, '#151618');
+    ctx.fillStyle = body;
+    ctx.fill('evenodd');
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 2;
+    ctx.beginPath(); rr(C.x + 6, C.y + 6, C.w - 12, C.h - 12, C.w * 0.025); ctx.stroke();
+    // 모서리 볼트
+    for (const [bx, by] of [[C.x + 14, C.y + 14], [C.x + C.w - 14, C.y + 14], [C.x + 14, C.y + C.h - 14], [C.x + C.w - 14, C.y + C.h - 14]]) {
+      ctx.fillStyle = '#555'; ctx.beginPath(); ctx.arc(bx, by, 3.2, 0, TAU); ctx.fill();
+    }
+    // 2) 유리창 은색 테두리 + 유리 반사
+    ctx.beginPath(); rr(Wn.x - 6, Wn.y - 6, Wn.w + 12, Wn.h + 12, Wn.w * 0.07);
+    ctx.strokeStyle = '#8f9396'; ctx.lineWidth = 7; ctx.stroke();
+    ctx.beginPath(); rr(Wn.x - 6, Wn.y - 6, Wn.w + 12, Wn.h + 12, Wn.w * 0.07);
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.save();
+    ctx.beginPath(); rr(Wn.x, Wn.y, Wn.w, Wn.h, Wn.w * 0.06); ctx.clip();
+    const gl = ctx.createLinearGradient(Wn.x, Wn.y, Wn.x + Wn.w, Wn.y + Wn.h);
+    gl.addColorStop(0, 'rgba(255,255,255,0.10)'); gl.addColorStop(0.35, 'rgba(255,255,255,0)'); gl.addColorStop(1, 'rgba(255,255,255,0.05)');
+    ctx.fillStyle = gl; ctx.fillRect(Wn.x, Wn.y, Wn.w, Wn.h);
+    ctx.restore();
+    // 3) 위 네온 간판
+    const Sg = L.sign;
+    ctx.beginPath(); rr(Sg.x, Sg.y, Sg.w, Sg.h, Sg.h * 0.28);
+    ctx.fillStyle = '#121315'; ctx.fill();
+    ctx.strokeStyle = 'rgba(230,230,230,0.7)'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.font = `800 ${Math.round(Sg.h * 0.62)}px "Noto Sans KR", system-ui, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const flick = 0.85 + 0.15 * Math.sin(clock.t * 7) * Math.sin(clock.t * 2.3);
+    ctx.shadowColor = `rgba(255,255,255,${0.9 * flick})`; ctx.shadowBlur = Sg.h * 0.35;
+    ctx.fillStyle = `rgba(255,255,255,${0.95 * flick})`;
+    ctx.fillText('LUCKY GRAB', Sg.x + Sg.w / 2, Sg.y + Sg.h * 0.54);
+    ctx.shadowBlur = 0;
+    // 4) 아래 경품 꺼내는 문
+    const D = L.door;
+    ctx.beginPath(); rr(D.x, D.y, D.w, D.h, 10);
+    ctx.fillStyle = '#0f1012'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 2; ctx.stroke();
+    const fx = D.x + D.w * 0.14, fw = D.w * 0.72, fy = D.y + D.h * 0.3, fh = D.h * 0.42;
+    const fg = ctx.createLinearGradient(0, fy, 0, fy + fh);
+    fg.addColorStop(0, '#3a3c40'); fg.addColorStop(1, '#16171a');
+    ctx.beginPath();
+    ctx.moveTo(fx, fy); ctx.lineTo(fx + fw, fy);
+    ctx.quadraticCurveTo(fx + fw + 8, fy + fh, fx + fw * 0.85, fy + fh);
+    ctx.lineTo(fx + fw * 0.15, fy + fh);
+    ctx.quadraticCurveTo(fx - 8, fy + fh, fx, fy);
+    ctx.fillStyle = fg; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    roundRect(D.x + D.w * 0.36, D.y + D.h * 0.16, D.w * 0.14, 4, 2); ctx.fill();
+    for (const k of [0.56, 0.61]) { ctx.beginPath(); ctx.arc(D.x + D.w * k, D.y + D.h * 0.165, 3, 0, TAU); ctx.fill(); }
+    ctx.restore();
+  }
+
   // 콘크리트 3면 벽 + 바닥 + 위에서 떨어지는 부드러운 빛
   function drawConcreteInterior() {
     const { hx, hz, top } = BOX;
@@ -531,8 +661,71 @@
     return c;
   }
 
+  // 검은 오락기 구슬: 분홍 나뭇결, 금색 광택, 청록 마블, 초록 줄무늬, 주황 무광, 빨강 반짝이, 남색 광택
+  const CAB_BALLS = [
+    { col: '#e0457f', style: 'grain' }, { col: '#e7c43a', style: 'gloss' }, { col: '#1aa5a8', style: 'marble' },
+    { col: '#8fcf4f', style: 'stripe' }, { col: '#f07a24', style: 'matte' }, { col: '#c8282c', style: 'glitter' },
+    { col: '#24307a', style: 'gloss' }, { col: '#e0457f', style: 'grain' }, { col: '#1aa5a8', style: 'marble' }
+  ];
+  function cabinetBallSprite(v) {
+    const B = CAB_BALLS[v % CAB_BALLS.length];
+    const key = 'cab|' + (v % CAB_BALLS.length) + '|' + (v % 3);
+    if (spriteCache.has(key)) return spriteCache.get(key);
+    const SZ = 200, c = document.createElement('canvas');
+    c.width = c.height = SZ;
+    const g = c.getContext('2d');
+    const cx = SZ / 2, cy = SZ / 2, R = SZ / 2 - 8, col = B.col;
+    g.save();
+    g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.clip();
+    const body = g.createRadialGradient(cx - R * 0.3, cy - R * 0.35, R * 0.05, cx, cy, R);
+    body.addColorStop(0, mixHex(col, '#ffffff', B.style === 'matte' ? 0.25 : 0.4));
+    body.addColorStop(0.6, col);
+    body.addColorStop(1, mixHex(col, '#000000', 0.45));
+    g.fillStyle = body; g.fillRect(0, 0, SZ, SZ);
+    g.translate(cx, cy); g.rotate(v * 0.9); g.translate(-cx, -cy);
+    if (B.style === 'grain') {
+      for (let i = 0; i < 26; i++) {
+        g.beginPath();
+        const y = cy - R + (i / 26) * R * 2;
+        g.moveTo(cx - R, y);
+        for (let x = -R; x <= R; x += 8) g.lineTo(cx + x, y + Math.sin(x * 0.05 + i) * 5);
+        g.strokeStyle = 'rgba(120,20,60,0.22)'; g.lineWidth = 2; g.stroke();
+      }
+    } else if (B.style === 'marble') {
+      for (let i = 0; i < 7; i++) {
+        g.beginPath();
+        g.moveTo(cx - R, cy + (i - 3) * R * 0.3);
+        g.bezierCurveTo(cx - R * 0.3, cy - R * 0.6 + i * 10, cx + R * 0.3, cy + R * 0.6 - i * 12, cx + R, cy + (3 - i) * R * 0.25);
+        g.strokeStyle = i % 2 ? 'rgba(180,255,250,0.35)' : 'rgba(0,60,70,0.35)'; g.lineWidth = 3 + (i % 3) * 2; g.stroke();
+      }
+    } else if (B.style === 'stripe') {
+      for (let i = -6; i <= 6; i++) {
+        g.beginPath(); g.ellipse(cx, cy + i * R * 0.17, R * 1.1, R * 0.05, 0, 0, TAU);
+        g.fillStyle = i % 2 ? 'rgba(255,255,255,0.35)' : 'rgba(40,90,20,0.3)'; g.fill();
+      }
+    } else if (B.style === 'glitter') {
+      for (let i = 0; i < 260; i++) {
+        const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * R;
+        g.fillStyle = Math.random() < 0.5 ? 'rgba(255,220,200,0.7)' : 'rgba(90,0,0,0.5)';
+        g.fillRect(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 2, 2);
+      }
+    }
+    g.restore();
+    // 광택 (무광 구슬은 약하게)
+    const k = B.style === 'matte' || B.style === 'grain' ? 0.35 : 0.85;
+    const hl = g.createRadialGradient(cx - R * 0.38, cy - R * 0.45, 0, cx - R * 0.38, cy - R * 0.45, R * 0.5);
+    hl.addColorStop(0, `rgba(255,255,255,${k})`); hl.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = hl; g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.fill();
+    const rim = g.createRadialGradient(cx, cy, R * 0.7, cx, cy, R);
+    rim.addColorStop(0, 'rgba(0,0,0,0)'); rim.addColorStop(1, 'rgba(0,0,0,0.25)');
+    g.fillStyle = rim; g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.fill();
+    spriteCache.set(key, c);
+    return c;
+  }
+
   // variant: 구슬마다 다른 회전 모양 (0~23) — 같은 색이라도 글자 방향·위치가 섞여 보이게
   function capsuleSprite(color, variant) {
+    if (skinIs('cabinet')) return cabinetBallSprite(Number(variant) || 0);
     if ((((S.uiSettings || {}).skin) === 'concrete')) {
       const v = Number(variant) || 0;
       return ornamentSprite(ORN[(BRAND.indexOf(color) + v) % ORN.length], v);
@@ -1562,7 +1755,7 @@
     }
 
     // 천장 LED 라이트 바 (크게 보기에서는 안 보이게 — 벽이 위로 길게 이어지도록)
-    if (((S.uiSettings || {}).view === 'machine')) for (const [yy, col, glow] of [
+    if (!isFullView()) for (const [yy, col, glow] of [
       [top - 0.23, 'rgba(255, 175, 235, 0.85)', 'rgba(255, 79, 168, 0.7)'],
       [top - 0.39, 'rgba(155, 240, 255, 0.75)', 'rgba(69, 233, 255, 0.65)']
     ]) {
@@ -1712,7 +1905,7 @@
       ctx.translate(p.x, p.y + R * 0.8);
       ctx.scale(1, 0.38);
       const lg = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.3);
-      lg.addColorStop(0, (((S.uiSettings || {}).skin) === 'concrete') ? '#fff4d8' : (c.color || '#ffffff'));
+      lg.addColorStop(0, (((S.uiSettings || {}).skin) === 'concrete') || skinIs('cabinet') ? '#fff4d8' : (c.color || '#ffffff'));
       lg.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = lg;
       ctx.beginPath();
@@ -1773,7 +1966,7 @@
     const railX = BOX.hx - 0.16;
     const railY = BOX.top - 0.19;
     const zNear = BOX.hz - 0.12;
-    const fullView = ((S.uiSettings || {}).view !== 'machine');
+    const fullView = isFullView();
     const bz = crane.z;
     if (!fullView) {
 
@@ -1803,13 +1996,38 @@
     const swayX = crane.sway * 0.12;
     const cableTop = fullView ? [crane.x, BOX.top + 2.5, bz] : [crane.x, railY - 0.02, bz];
     const cableBot = [crane.x + swayX, crane.hubY + 0.15, crane.z];
+    if (skinIs('cabinet')) {
+      line3(cableTop, cableBot, '#b0161c', Math.max(2.4, project(cableBot) ? project(cableBot).s * 0.03 : 3));
+    } else
     line3(cableTop, cableBot, 'rgba(90, 105, 145, 0.85)', Math.max(2.2, project(cableTop) ? project(cableTop).s * 0.022 : 3.2));
-    line3(cableTop, cableBot, 'rgba(240, 248, 255, 0.9)', Math.max(1.0, project(cableTop) ? project(cableTop).s * 0.009 : 1.4));
+    if (!skinIs('cabinet')) line3(cableTop, cableBot, 'rgba(240, 248, 255, 0.9)', Math.max(1.0, project(cableTop) ? project(cableTop).s * 0.009 : 1.4));
 
     // 집게 본체 (실사 크롬 실린더 + 네온 파워 링 + 하단 황동 피벗 캡)
     const hp = project([crane.x + swayX * 0.4, crane.hubY, crane.z]);
-    const concreteClaw = (((S.uiSettings || {}).skin) === 'concrete');
-    if (hp && concreteClaw) {
+    const concreteClaw = (((S.uiSettings || {}).skin) === 'concrete') || skinIs('cabinet');
+    const redClaw = skinIs('cabinet');
+    if (hp && redClaw) {
+      // 빨간 작은 몸통 + 흰 숫자 꼬리표 (남은 경품 수)
+      const r = 0.1 * CLAW_S * hp.s;
+      const tag = project([crane.x + swayX * 0.4, crane.hubY + 0.45 * CLAW_S, crane.z]);
+      if (tag) {
+        ctx.beginPath(); ctx.arc(tag.x, tag.y, r * 1.3, 0, TAU);
+        ctx.fillStyle = '#b0161c'; ctx.fill();
+        ctx.beginPath(); ctx.arc(tag.x, tag.y, r * 1.0, 0, TAU);
+        ctx.fillStyle = '#ffffff'; ctx.fill();
+        ctx.fillStyle = '#b0161c';
+        ctx.font = `900 ${Math.max(7, r * 1.15)}px "Noto Sans KR", sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const left = (S.prizes || []).reduce((a, p) => a + (p.remaining || 0), 0);
+        ctx.fillText(String(left), tag.x, tag.y + 0.5);
+      }
+      const bg = ctx.createLinearGradient(hp.x - r, 0, hp.x + r, 0);
+      bg.addColorStop(0, '#7a0d10'); bg.addColorStop(0.4, '#e53a3f'); bg.addColorStop(1, '#6d0b0e');
+      ctx.fillStyle = bg;
+      roundRect(hp.x - r * 0.8, hp.y - r * 1.2, r * 1.6, r * 1.6, r * 0.3);
+      ctx.fill();
+    }
+    if (hp && concreteClaw && !redClaw) {
       // 하얀 마디 원통 (사진처럼 세로로 긴 몸통) + 금색 띠
       const r = 0.11 * CLAW_S * hp.s;
       const top = project([crane.x + swayX * 0.4, crane.hubY + 0.62 * CLAW_S, crane.z]);
@@ -1977,7 +2195,8 @@
       }
 
       // 위팔 판 (두꺼움) → 아래 손가락 판 (가늘어짐) → 갈고리
-      const c1 = concreteClaw ? '#5b5850' : '#5a6488', c2 = concreteClaw ? '#1f1e1c' : '#2c334f', c3 = concreteClaw ? '#6a665d' : '#6a75a0';
+      const red = skinIs('cabinet');
+      const c1 = red ? '#a3151a' : concreteClaw ? '#5b5850' : '#5a6488', c2 = red ? '#4a0608' : concreteClaw ? '#1f1e1c' : '#2c334f', c3 = red ? '#d62e33' : concreteClaw ? '#6a665d' : '#6a75a0';
       plate(pb, pm, w * 0.95, w * 0.8, c1, c2);
       plate(pm, pt, w * 0.8, w * 0.55, c3, c2);
       plate(pt, ph, w * 0.55, w * 0.32, c3, c2);
@@ -1985,7 +2204,7 @@
       // 갈고리 끝 고무 패드 (똑똑똑 노랑)
       ctx.beginPath();
       ctx.arc(ph.x, ph.y, w * 0.42, 0, TAU);
-      ctx.fillStyle = concreteClaw ? '#d8c27a' : '#FFD600';
+      ctx.fillStyle = skinIs('cabinet') ? '#e53a3f' : concreteClaw ? '#d8c27a' : '#FFD600';
       ctx.fill();
       ctx.lineWidth = Math.max(1, w * 0.14);
       ctx.strokeStyle = '#1d2236';
@@ -2236,11 +2455,16 @@
 
   function drawScene() {
     const concrete = (((S.uiSettings || {}).skin) === 'concrete');
+    const cabinet = skinIs('cabinet');
     // 크게 보기: 벽을 화면 위로 훨씬 높게 그려서 상자 윗선·뒤끝선이 화면에 안 보이게 (세로로 길게)
-    const fullTall = ((S.uiSettings || {}).view !== 'machine');
+    const fullTall = isFullView() && !cabinet;
     const realTop = BOX.top;
     if (fullTall) BOX.top = realTop + 4;
-    if (concrete) {
+    if (cabinet) {
+      ctx.fillStyle = '#e6e6e4';
+      ctx.fillRect(0, 0, W, H);
+      drawCabinetInterior();
+    } else if (concrete) {
       ctx.fillStyle = '#2b2926';
       ctx.fillRect(0, 0, W, H);
       drawConcreteInterior();
@@ -2258,14 +2482,15 @@
     drawCapsules('near');
     drawAimRing();
     if (falling) drawHeldCapsule([falling.x, falling.y, falling.z], falling.color, 1, falling.variant);
-    if (!concrete) {
+    if (!concrete && !cabinet) {
       drawDust();
       drawGlassFront();
       drawFrameEdges();
     }
     BOX.top = realTop;
-    if (!((S.uiSettings || {}).view !== 'machine')) drawTopCap();
-    if (!((S.uiSettings || {}).view !== 'machine')) {   // 크게 보기에서는 받침·간판 없이 안쪽만
+    if (cabinet) drawCabinetFrame();
+    if (!isFullView()) drawTopCap();
+    if (!isFullView()) {   // 크게 보기에서는 받침·간판 없이 안쪽만
       drawBase();
       drawMarquee();
     }
@@ -2736,7 +2961,12 @@
       } else if (msg.k === 'grab') {
         startStandaloneGrab(msg.label || '스마트폰');
       } else if (msg.k === 'settings' && msg.v) {
-        applyUiSettings(msg.v, false);
+        applyUiSettings(msg.v, true);
+      } else if (msg.k === 'cmd' && msg.c) {
+        // 관리자 페이지 버튼 → 이 화면의 숨긴 버튼을 대신 눌러 줌
+        const map = { pad: 'padToggleBtn', qr: 'qrToggleBtn', sound: 'soundBtn', carol: 'carolBtn', carolNext: 'carolNextBtn', newRoom: 'newRoomBtn' };
+        const el = $(map[msg.c]);
+        if (el) el.click();
       } else if (msg.k === 'reset_stock') {
         try { localStorage.removeItem('luckygrab:stock'); } catch (_) {}
         for (const p of S.prizes) p.remaining = p.quantity || 5;
@@ -2955,7 +3185,9 @@
     if (sInp) sInp.value = qs;
     if (sVal) sVal.textContent = qs + '%';
     if (vChk) vChk.checked = vis;
-    document.body.classList.toggle('view-full', u.view !== 'machine');
+    document.body.classList.toggle('view-full', isFullView());
+    document.body.classList.toggle('skin-cabinet', u.skin === 'cabinet');
+    if (applyUiSettings.lastSkin !== u.skin) { applyUiSettings.lastSkin = u.skin; spriteCache.clear(); lastHx = -1; }
     if (fitBoxToScreen() && capsules.length && !anim) { buildPile(); pourPile(); }
     const vwSel = $('admView');
     if (vwSel) vwSel.value = u.view === 'machine' ? 'machine' : 'full';

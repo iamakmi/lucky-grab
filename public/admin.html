@@ -233,6 +233,51 @@
     </section>
 
     <section class="panel">
+      <h2>🎨 기계 모양 · 분위기</h2>
+      <div class="grid">
+        <label>기계 템플릿
+          <select id="skinSel">
+            <option value="neon">똑똑똑 네온 (기본)</option>
+            <option value="concrete">콘크리트 크리스마스 (금·은 장식볼)</option>
+            <option value="cabinet">검은 오락기 (LUCKY GRAB 네온 간판)</option>
+          </select>
+        </label>
+        <label>화면 보기
+          <select id="viewSel">
+            <option value="full">크게 보기 (기계 안쪽 가득)</option>
+            <option value="machine">기계 전체 보기</option>
+          </select>
+        </label>
+        <label>분위기 템플릿
+          <select id="themeSel">
+            <option value="auto">자동 (이번 달 분위기)</option>
+            <option value="brand">기본 (똑똑똑)</option>
+            <option value="m01">1월 새해 해돋이</option><option value="m02">2월 신학기</option><option value="m03">3월 새싹</option>
+            <option value="m04">4월 벚꽃</option><option value="m05">5월 어린이날</option><option value="m06">6월 초여름</option>
+            <option value="m07">7월 바다</option><option value="m08">8월 여름밤 별빛</option><option value="m09">9월 추석</option>
+            <option value="m10">10월 할로윈</option><option value="m11">11월 단풍</option><option value="m12">12월 크리스마스</option>
+          </select>
+        </label>
+      </div>
+      <div class="btn-row">
+        <button class="btn primary" id="saveLookBtn" type="button">모양 · 분위기 적용</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>🕹️ 화면 버튼 (인형뽑기 화면을 여기서 조작)</h2>
+      <p style="color:var(--muted);font-size:13px;margin:0 0 10px">인형뽑기 화면은 전체 화면 버튼만 남기고, 나머지 버튼은 모두 여기로 옮겼어요. 같은 방 코드의 화면에 바로 적용됩니다. (화면의 똑똑똑 마크를 두 번 누르면 이 페이지가 열려요)</p>
+      <div class="btn-row" style="flex-wrap:wrap">
+        <button class="btn" data-cmd="carol" type="button">🎹 캐롤 켜기/끄기</button>
+        <button class="btn" data-cmd="carolNext" type="button">⏭️ 다음 캐롤</button>
+        <button class="btn" data-cmd="sound" type="button">🔈 효과음 켜기/끄기</button>
+        <button class="btn" data-cmd="pad" type="button">🎮 터치 조작패드 켜기/끄기</button>
+        <button class="btn" data-cmd="qr" type="button">📱 QR 크게/작게</button>
+        <button class="btn" id="resetStockBtn" type="button">🔄 경품 재고 채우기</button>
+      </div>
+    </section>
+
+    <section class="panel">
       <h2>🎁 경품 목록 및 수량 관리</h2>
       <table class="prize-table">
         <thead>
@@ -333,9 +378,39 @@
         qrSize: Number($('qrSizeInp').value) || 100,
         qrVisible: $('qrVisChk').checked
       };
-      try { localStorage.setItem('luckygrab:uiSettings', JSON.stringify(u)); } catch (_) {}
+      u = mergeUi(u);
       publishRelay({ k: 'settings', v: u });
       toast('화면 설정을 저장했습니다!');
+    });
+
+    // 저장된 설정과 합쳐서 저장 (다른 설정이 지워지지 않게)
+    function mergeUi(patch) {
+      var cur = {};
+      try { cur = JSON.parse(localStorage.getItem('luckygrab:uiSettings') || '{}') || {}; } catch (_) {}
+      var u = Object.assign(cur, patch);
+      try { localStorage.setItem('luckygrab:uiSettings', JSON.stringify(u)); } catch (_) {}
+      return u;
+    }
+    (function loadLook() {
+      var u = {};
+      try { u = JSON.parse(localStorage.getItem('luckygrab:uiSettings') || '{}') || {}; } catch (_) {}
+      $('skinSel').value = u.skin || 'neon';
+      $('viewSel').value = u.view === 'machine' ? 'machine' : 'full';
+      $('themeSel').value = u.theme || 'auto';
+    })();
+    $('saveLookBtn').addEventListener('click', function () {
+      var u = mergeUi({ skin: $('skinSel').value, view: $('viewSel').value, theme: $('themeSel').value });
+      publishRelay({ k: 'settings', v: { skin: u.skin, view: u.view, theme: u.theme } });
+      toast('모양 · 분위기를 적용했습니다!');
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-cmd]'), function (b) {
+      b.addEventListener('click', function () { publishRelay({ k: 'cmd', c: b.getAttribute('data-cmd') }); toast('화면에 보냈어요: ' + b.textContent); });
+    });
+    $('resetStockBtn').addEventListener('click', function () {
+      if (!confirm('경품 재고를 처음 수량으로 모두 채울까요?')) return;
+      try { localStorage.removeItem('luckygrab:stock'); } catch (_) {}
+      publishRelay({ k: 'reset_stock' });
+      toast('경품 재고를 채웠습니다!');
     });
 
     $('newRoomBtn').addEventListener('click', function () {

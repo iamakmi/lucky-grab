@@ -8,7 +8,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;900&display=swap" />
-<link rel="stylesheet" href="css/display.css?v=202612020055" />
+<link rel="stylesheet" href="css/display.css?v=202612020100" />
 </head>
 <body>
 <div id="stage">
@@ -67,7 +67,7 @@
       <kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> 이동 <span>·</span> <kbd>SPACE</kbd> 뽑기
     </div>
 
-    <button id="menuBtn" class="menu-btn" type="button" aria-label="메뉴 열기" aria-expanded="false"><span></span><span></span><span></span></button>
+    <button id="fullBtn2" class="full-btn" type="button" title="전체 화면" aria-label="전체 화면">⛶</button>
     <div class="corner-tools" id="cornerMenu">
       <button id="newRoomBtn" class="icon-btn" type="button" title="새 방 코드 만들기" aria-label="새 방 코드 만들기">🔑</button>
       <a href="admin.html" target="_blank" rel="noopener" class="icon-btn" title="관리자 페이지 열기" aria-label="관리자 페이지 열기" style="text-decoration:none">🛠️</a>
@@ -92,6 +92,7 @@
         <select id="admSkin">
           <option value="neon">똑똑똑 네온 (기본)</option>
           <option value="concrete">콘크리트 크리스마스 (금·은 장식볼)</option>
+          <option value="cabinet">검은 오락기 (LUCKY GRAB 네온 간판)</option>
         </select>
       </div>
       <div class="adm-row">
@@ -155,17 +156,16 @@
 </div>
 
 <script>
-  // ☰ 햄버거 메뉴: 누르면 관리 버튼 목록이 열리고, 버튼을 누르거나 바깥을 누르면 닫힘
+  // 이 화면에는 전체 화면 버튼만 — 나머지 메뉴는 관리자 페이지(admin.html)에서
   document.addEventListener('DOMContentLoaded', function () {
-    var btn = document.getElementById('menuBtn'), menu = document.getElementById('cornerMenu');
-    function setOpen(v) { menu.classList.toggle('open', v); btn.classList.toggle('open', v); btn.setAttribute('aria-expanded', v ? 'true' : 'false'); }
-    btn.addEventListener('click', function (e) { e.stopPropagation(); setOpen(!menu.classList.contains('open')); });
-    menu.addEventListener('click', function () { setTimeout(function () { setOpen(false); }, 120); });
-    document.addEventListener('click', function (e) { if (!menu.contains(e.target) && e.target !== btn) setOpen(false); });
+    document.getElementById('fullBtn2').addEventListener('click', function () { document.getElementById('fullBtn').click(); });
+    // 똑똑똑 마크를 두 번 누르면 관리자 페이지 열기
+    var mk = document.querySelector('.ddd-mark');
+    if (mk) mk.addEventListener('dblclick', function () { window.open('admin.html', '_blank', 'noopener'); });
   });
 </script>
-<script src="js/carols.js?v=202612020055"></script>
+<script src="js/carols.js?v=202612020100"></script>
 <script src="vendor/qrcode.js"></script>
-<script src="js/display.js?v=202612020055"></script>
+<script src="js/display.js?v=202612020100"></script>
 </body>
 </html>

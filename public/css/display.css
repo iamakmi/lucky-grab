@@ -851,3 +851,16 @@ body.view-full .qr-panel.pos-bottom-center .qr-hint { display: none; }
   transition: opacity .4s, transform .4s;
 }
 .carol-title.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* 이 화면에는 전체 화면 버튼만 (메뉴는 관리자 페이지로 옮김) */
+.corner-tools, .menu-btn, .admin-panel { display: none !important; }
+.full-btn {
+  position: absolute; z-index: 8; pointer-events: auto; cursor: pointer;
+  right: clamp(10px, 1.6vw, 28px);
+  top: calc(clamp(10px, 1.6vh, 26px) + clamp(40px, 7vh, 84px) + 10px);
+  width: 44px; height: 44px; border-radius: 12px; border: none;
+  background: rgba(255,255,255,.92); color: #333; font-size: 20px;
+  box-shadow: 0 6px 20px rgba(0,0,0,.35); opacity: .55; transition: opacity .2s;
+}
+.full-btn:hover { opacity: 1; }
+.ddd-mark { pointer-events: auto !important; cursor: pointer; }
