@@ -341,10 +341,11 @@
 
     // 1) 몸통 — 빛이 왼쪽 위에서 오는 입체 구
     const body = g.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.05, cx, cy, R);
-    body.addColorStop(0, mixHex(col, '#ffffff', 0.55));
-    body.addColorStop(0.35, mixHex(col, '#ffffff', 0.12));
-    body.addColorStop(0.72, col);
-    body.addColorStop(1, mixHex(col, '#1a0820', 0.55));
+    // 밝은 구슬: 가운데는 흰빛을 더 섞고, 가장자리도 덜 어둡게
+    body.addColorStop(0, mixHex(col, '#ffffff', 0.72));
+    body.addColorStop(0.4, mixHex(col, '#ffffff', 0.3));
+    body.addColorStop(0.78, mixHex(col, '#ffffff', 0.1));
+    body.addColorStop(1, mixHex(col, '#3a1a40', 0.22));
     g.fillStyle = body;
     g.beginPath();
     g.arc(cx, cy, R, 0, TAU);
@@ -357,7 +358,7 @@
 
     // 2) 아래쪽 반사광 (바닥빛이 비침)
     const bounce = g.createRadialGradient(cx + R * 0.2, cy + R * 0.75, 2, cx + R * 0.2, cy + R * 0.75, R * 0.7);
-    bounce.addColorStop(0, 'rgba(255,255,255,0.32)');
+    bounce.addColorStop(0, 'rgba(255,255,255,0.45)');
     bounce.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = bounce;
     g.fillRect(0, 0, SZ, SZ);
@@ -365,7 +366,7 @@
     // 3) 가장자리 깊이감
     const rim = g.createRadialGradient(cx, cy, R * 0.7, cx, cy, R);
     rim.addColorStop(0, 'rgba(0,0,0,0)');
-    rim.addColorStop(1, 'rgba(10,2,20,0.35)');
+    rim.addColorStop(1, 'rgba(10,2,20,0.14)');
     g.fillStyle = rim;
     g.fillRect(0, 0, SZ, SZ);
 
@@ -1068,7 +1069,7 @@
     for (const { c, p } of list) {
       const R = c.r * p.s;
       if (R < 0.7) continue;
-      const spr = capsuleSprite(c.color, c.prize && c.prize.emoji);
+      const spr = capsuleSprite(c.color);   // 구슬 속 그림 없음
       // 접지 그림자
       ctx.save();
       ctx.globalAlpha = 0.30;
@@ -1091,7 +1092,7 @@
     const p = project(pos);
     if (!p) return;
     const R = PILE.r * p.s * (scale || 1);
-    const spr = capsuleSprite(color, prize && prize.emoji);
+    const spr = capsuleSprite(color);
     ctx.drawImage(spr, p.x - R, p.y - R, R * 2, R * 2);
   }
 
