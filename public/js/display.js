@@ -354,21 +354,29 @@
     g.arc(cx, cy, R, 0, TAU);
     g.clip();
 
-    // 1) 몸통 — 우윳빛이 섞인 고른 색 (번들거리지 않는 매트한 유리)
-    const body = g.createRadialGradient(cx - R * 0.25, cy - R * 0.3, R * 0.1, cx, cy, R * 1.02);
-    body.addColorStop(0, mixHex(col, '#ffffff', 0.62));
-    body.addColorStop(0.55, mixHex(col, '#ffffff', 0.34));
-    body.addColorStop(0.88, mixHex(col, '#ffffff', 0.18));
-    body.addColorStop(1, mixHex(col, '#2a1838', 0.12));
+    // 1) 몸통 — 속은 진하고 가장자리로 갈수록 빛이 퍼져 밝아지는 젖빛 유리 (프레넬 느낌)
+    const body = g.createRadialGradient(cx + R * 0.08, cy + R * 0.08, R * 0.05, cx, cy, R);
+    body.addColorStop(0, mixHex(col, '#ffffff', 0.12));
+    body.addColorStop(0.55, mixHex(col, '#ffffff', 0.22));
+    body.addColorStop(0.85, mixHex(col, '#ffffff', 0.42));
+    body.addColorStop(1, mixHex(col, '#ffffff', 0.62));
     g.fillStyle = body;
     g.fillRect(0, 0, SZ, SZ);
 
-    // 2) 속에서 퍼지는 빛 (빛 산란 — 아래쪽 가운데가 은은하게 밝음)
-    const inner = g.createRadialGradient(cx + R * 0.1, cy + R * 0.35, R * 0.05, cx + R * 0.1, cy + R * 0.3, R * 0.85);
-    inner.addColorStop(0, 'rgba(255,255,255,0.55)');
-    inner.addColorStop(0.5, rgba(mixHex(col, '#ffffff', 0.6), 0.25));
-    inner.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = inner;
+    // 그늘 쪽(오른쪽 위 ~ 가운데)을 아주 살짝 깊게
+    const shade = g.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+    shade.addColorStop(0, 'rgba(255,255,255,0.10)');
+    shade.addColorStop(0.55, 'rgba(40,10,60,0.10)');
+    shade.addColorStop(1, 'rgba(40,10,60,0)');
+    g.fillStyle = shade;
+    g.fillRect(0, 0, SZ, SZ);
+
+    // 2) 빛이 유리를 통과해 반대쪽 아래에 모이는 밝은 빛(코스틱) — 유리구슬다운 핵심
+    const caus = g.createRadialGradient(cx + R * 0.32, cy + R * 0.5, 0, cx + R * 0.32, cy + R * 0.5, R * 0.55);
+    caus.addColorStop(0, rgba(mixHex(col, '#ffffff', 0.85), 0.85));
+    caus.addColorStop(0.45, rgba(mixHex(col, '#ffffff', 0.55), 0.35));
+    caus.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = caus;
     g.fillRect(0, 0, SZ, SZ);
 
     // 3) '똑' 글자 — 구슬이 굴러 돌아간 것처럼 방향·위치를 구슬마다 다르게
@@ -382,8 +390,8 @@
       const squash = 1 - (offMag / R) * 0.62;       // 둥근 면을 따라 눌림
       const th = R * 1.15, tw = th * (tt.naturalWidth / tt.naturalHeight);
       g.save();
-      g.globalAlpha = 0.88 - (offMag / R) * 0.35;
-      try { g.filter = 'blur(' + (1.2 + (offMag / R) * 1.6).toFixed(1) + 'px)'; } catch (e) { /* noop */ }
+      g.globalAlpha = 0.78 - (offMag / R) * 0.35;
+      try { g.filter = 'blur(' + (1.4 + (offMag / R) * 1.6).toFixed(1) + 'px)'; } catch (e) { /* noop */ }
       g.translate(cx + ox, cy + oy);
       g.rotate(offAng);
       g.scale(squash, 1);
@@ -400,34 +408,36 @@
       g.fillRect(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, 1.6, 1.6);
     }
 
-    // 5) 넓게 퍼진 부드러운 하이라이트 (날카로운 반사점 없음)
-    const spec = g.createRadialGradient(cx - R * 0.38, cy - R * 0.42, 0, cx - R * 0.38, cy - R * 0.42, R * 0.62);
-    spec.addColorStop(0, 'rgba(255,255,255,0.62)');
-    spec.addColorStop(0.45, 'rgba(255,255,255,0.22)');
-    spec.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = spec;
-    g.fillRect(0, 0, SZ, SZ);
-
-    // 6) 가장자리 그늘은 아주 약하게
-    const rim = g.createRadialGradient(cx, cy, R * 0.75, cx, cy, R);
-    rim.addColorStop(0, 'rgba(0,0,0,0)');
-    rim.addColorStop(1, 'rgba(20,8,30,0.12)');
-    g.fillStyle = rim;
-    g.fillRect(0, 0, SZ, SZ);
-    g.restore();
-
-    // 7) 빛을 받는 쪽 테두리가 환하게 (림 라이트 — 유리 가장자리로 빛이 새어 나옴)
+    // 5) 창문빛 하이라이트 — 왼쪽 위에 둥글고 부드럽게 (젖빛이라 경계가 흐림)
     g.save();
-    try { g.filter = 'blur(2.5px)'; } catch (e) { /* noop */ }
+    try { g.filter = 'blur(4px)'; } catch (e) { /* noop */ }
+    g.translate(cx - R * 0.36, cy - R * 0.46);
+    g.rotate(-0.55);
+    g.fillStyle = 'rgba(255,255,255,0.62)';
     g.beginPath();
-    g.arc(cx, cy, R - 3, Math.PI * 0.72, Math.PI * 1.55);
-    g.strokeStyle = 'rgba(255,255,255,0.75)';
-    g.lineWidth = R * 0.08;
-    g.lineCap = 'round';
-    g.stroke();
+    g.ellipse(0, 0, R * 0.36, R * 0.2, 0, 0, TAU);
+    g.fill();
+    g.restore();
+    // 아주 작은 두 번째 반사(오른쪽 아래 테두리)
+    g.save();
+    try { g.filter = 'blur(2px)'; } catch (e) { /* noop */ }
+    g.fillStyle = 'rgba(255,255,255,0.4)';
     g.beginPath();
-    g.arc(cx, cy, R - 3, Math.PI * 1.95, Math.PI * 2.35);
-    g.strokeStyle = rgba(mixHex(col, '#ffffff', 0.7), 0.45);
+    g.ellipse(cx + R * 0.6, cy + R * 0.55, R * 0.09, R * 0.05, -0.8, 0, TAU);
+    g.fill();
+    g.restore();
+    g.restore();   // 원 클립 끝
+
+    // 6) 테두리 전체에 얇은 유리 광 (왼쪽 위가 더 환함)
+    g.save();
+    try { g.filter = 'blur(1.5px)'; } catch (e) { /* noop */ }
+    const edge = g.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+    edge.addColorStop(0, 'rgba(255,255,255,0.85)');
+    edge.addColorStop(0.5, 'rgba(255,255,255,0.25)');
+    edge.addColorStop(1, 'rgba(255,255,255,0.5)');
+    g.beginPath();
+    g.arc(cx, cy, R - 2, 0, TAU);
+    g.strokeStyle = edge;
     g.lineWidth = R * 0.05;
     g.stroke();
     g.restore();
