@@ -655,19 +655,26 @@
 
   function buildPile() {
     capsules = [];
-    const cols = Math.max(6, Math.round(PILE.spanX / 0.82) + 1), rows = 4;   // 상자가 넓어지면 구슬도 더
+    // 상자 바닥 전체(앞유리 바로 뒤·양옆 벽까지)를 구슬로 채움
+    const m = PILE.r + 0.04;
+    const x0 = -BOX.hx + m, x1 = BOX.hx - m;
+    const z0 = -BOX.hz + m, z1 = BOX.hz - m;
+    const step = PILE.r * 2.02;
+    const cols = Math.max(2, Math.round((x1 - x0) / step) + 1);
+    const rows = Math.max(2, Math.round((z1 - z0) / step) + 1);
     for (let layer = 0; layer < 3; layer++) {
+      // 층마다 반 칸 어긋나게 (위층 구슬이 아래 구슬 사이 골에 앉음)
+      const sx = layer % 2 ? step * 0.5 : 0, sz = layer % 2 ? step * 0.5 : 0;
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
-          const x = -PILE.spanX / 2 + (c / (cols - 1)) * PILE.spanX + rand(-0.07, 0.07);
-          const z = -PILE.spanZ / 2 + (r / (rows - 1)) * PILE.spanZ + rand(-0.07, 0.07);
-          const e = Math.pow(x / (PILE.spanX / 2 + 0.35), 2) * 0.9 + Math.pow(z / (PILE.spanZ / 2 + 0.35), 2) * 1.0;
-          if (e > 1.02) continue;
-          // 배출구 자리는 비워 둡니다
-          // 위로 갈수록 가운데로 모이는 둑 모양
-          const skip = layer === 0 ? 0 : layer === 1 ? 0.05 + e * 0.42 : 0.32 + e * 0.55;
+          const x = x0 + c * ((x1 - x0) / (cols - 1)) + sx + rand(-0.05, 0.05);
+          const z = z0 + r * ((z1 - z0) / (rows - 1)) + sz + rand(-0.05, 0.05);
+          if (x > x1 + 0.01 || z > z1 + 0.01) continue;
+          // 가운데가 조금 더 높은 둔덕 (가장자리 위층은 덜 쌓음)
+          const e = Math.pow(x / (BOX.hx), 2) * 0.8 + Math.pow(z / (BOX.hz), 2) * 0.6;
+          const skip = layer === 0 ? 0 : layer === 1 ? 0.04 + e * 0.35 : 0.3 + e * 0.6;
           if (Math.random() < skip) continue;
-          const y = PILE.r + layer * PILE.r * 1.58 + (1 - e) * 0.04 * layer + rand(-0.03, 0.03);
+          const y = PILE.r + layer * PILE.r * 1.45 + rand(-0.03, 0.03);
           capsules.push({
             x, y, z,
             ox: 0, oy: 0, oz: 0,
@@ -1052,7 +1059,7 @@
 
     const prevX = crane.x;
     crane.x = clamp(crane.x + crane.vx * dt, -(BOX.hx - 0.4), BOX.hx - 0.4);
-    crane.z = clamp(crane.z + crane.vz * dt, -(BOX.hz - 0.12), 1.34);   // 맨 뒤 벽까지
+    crane.z = clamp(crane.z + crane.vz * dt, -(BOX.hz - 0.12), BOX.hz - 0.45);   // 맨 뒤 벽부터 앞유리 앞까지
     crane.sway = lerp(crane.sway, (crane.x - prevX) * 6, Math.min(1, dt * 8));
     crane.hubY = lerp(crane.hubY, REST_Y + Math.sin(nowSec() * 1.4) * 0.02, Math.min(1, dt * 4));
     crane.open = lerp(crane.open, 0.55, Math.min(1, dt * 6));
