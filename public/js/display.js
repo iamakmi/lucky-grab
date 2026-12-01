@@ -115,6 +115,10 @@
     }
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     fxc.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (typeof fitBoxToScreen === 'function' && fitBoxToScreen() && typeof capsules !== 'undefined' && capsules.length && !anim) {
+      buildPile();
+      pourPile();
+    }
 
     bgGrad = ctx.createLinearGradient(0, 0, 0, H);
     bgGrad.addColorStop(0, '#0a0718');
@@ -148,7 +152,7 @@
   function computeTargetRect() {
     if (((S.uiSettings || {}).view !== 'machine')) {
       // 크게 보기: 기계 안쪽이 화면을 거의 꽉 채움 (아래 경품 줄만 남김)
-      return { x: W * 0.01, y: H * 0.01, w: W * 0.98, h: H * 0.90 };
+      return { x: 0, y: 0, w: W, h: H };
     }
     const portrait = W / H < 0.95;
     if (portrait) {
@@ -201,9 +205,31 @@
 
   // 크게 보기: 유리 앞면(안쪽 공간)만 맞춤
   const FIT_FULL = [];
-  for (const x of [-3.0, 3.0]) {
-    FIT_FULL.push([x, -0.02, 1.98]);
-    FIT_FULL.push([x, 4.15, 1.98]);
+  function updateFitFull() {
+    FIT_FULL.length = 0;
+    for (const x of [-BOX.hx, BOX.hx]) {
+      FIT_FULL.push([x, -0.02, BOX.hz]);
+      FIT_FULL.push([x, BOX.top, BOX.hz]);
+    }
+  }
+  // 크게 보기: 화면 가로·세로 비율에 맞춰 기계 상자 폭을 늘려 화면을 꽉 채움
+  let lastHx = 3.0;
+  function fitBoxToScreen() {
+    const full = ((S.uiSettings || {}).view !== 'machine');
+    let hx = 3.0;
+    if (full && W && H) {
+      // 앞유리 높이(바닥~천장)와 화면 비율로 필요한 폭 계산 (원근 때문에 약간 덜 넓게)
+      hx = clamp((BOX.top + 0.05) * (W / H) / 2 * 0.93, 3.0, 5.2);
+    }
+    if (Math.abs(hx - lastHx) < 0.02 && FIT_FULL.length) return false;
+    lastHx = hx;
+    BOX.hx = hx;
+    PILE.spanX = 2 * hx - 1.4;
+    CHUTE.x1 = hx - 0.28;
+    CHUTE.x0 = CHUTE.x1 - 1.0;
+    CHUTE_C[0] = (CHUTE.x0 + CHUTE.x1) / 2;
+    updateFitFull();
+    return true;
   }
   function measure() {
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -447,8 +473,8 @@
   }
 
   /* ------------------------------------------------------------------ pile */
-  const PILE = { spanX: 4.6, spanZ: 2.9, r: 0.444 };   // 구슬 크기 (0.37에서 20% 키움)
-  const CLAW_S = 1.2;   // 구슬이 커진 만큼 집게도 키움
+  const PILE = { spanX: 4.6, spanZ: 3.1, r: 0.40 };   // 구슬 크기 (0.444에서 10% 줄임)
+  const CLAW_S = 1.08;  // 구슬 크기에 맞춘 집게 크기
   let capsules = [];
 
   function pilePrize() {
@@ -465,7 +491,7 @@
 
   function buildPile() {
     capsules = [];
-    const cols = 6, rows = 4;
+    const cols = Math.max(6, Math.round(PILE.spanX / 0.82) + 1), rows = 4;   // 상자가 넓어지면 구슬도 더
     for (let layer = 0; layer < 3; layer++) {
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
@@ -627,7 +653,7 @@
     for (const c of capsules) {
       if (c.delay > 0 || c.dy > 0) continue;
       const d = Math.hypot(c.x + c.ox - crane.x, c.z + c.oz - crane.z);
-      if (d > 0.9) continue;
+      if (d > 0.8) continue;
       const score = d - c.y * 0.55;
       if (score < best) { best = score; target = c; }
     }
@@ -635,8 +661,8 @@
     // 가운데(집게 발 안)에 들어왔으면 잡힘, 가장자리면 확률, 멀면 놓침
     let success;
     if (!canMiss) success = !!target;
-    else if (off < 0.24) success = Math.random() < 0.93;
-    else if (off < 0.5) success = Math.random() < 1 - (off - 0.24) / 0.26 * 0.85;
+    else if (off < 0.22) success = Math.random() < 0.93;
+    else if (off < 0.45) success = Math.random() < 1 - (off - 0.22) / 0.23 * 0.85;
     else success = false;
     if (!target) success = false;
     // 서버 모드(무조건 당첨)에서 대상이 없으면 가장 가까운 구슬
@@ -656,7 +682,7 @@
       variant: target ? target.variant : 0,
       cx: crane.x, cz: crane.z,
       // 성공: 구슬을 손가락 사이에 감쌀 높이까지 / 실패: 구슬 윗면에 걸려 더 못 내려감
-      grabY: success ? topY + HOLD_DY : (target && off < 0.72 ? topY + 0.95 * CLAW_S - off * 0.4 : 0.95),
+      grabY: success ? topY + HOLD_DY : (target && off < 0.65 ? topY + 0.95 * CLAW_S - off * 0.4 : 0.95),
       vy: 0, bounce: 0, impacted: false,
       ball: null,
       startHub: crane.hubY,
@@ -685,8 +711,8 @@
     crane.vz += (tvz - crane.vz) * accel;
 
     const prevX = crane.x;
-    crane.x = clamp(crane.x + crane.vx * dt, -2.34, 2.34);
-    crane.z = clamp(crane.z + crane.vz * dt, -1.34, 1.34);
+    crane.x = clamp(crane.x + crane.vx * dt, -(BOX.hx - 0.66), BOX.hx - 0.66);
+    crane.z = clamp(crane.z + crane.vz * dt, -(BOX.hz - 0.3), 1.34);   // 뒤쪽 벽 끝까지 갈 수 있게
     crane.sway = lerp(crane.sway, (crane.x - prevX) * 6, Math.min(1, dt * 8));
     crane.hubY = lerp(crane.hubY, 2.72 + Math.sin(nowSec() * 1.4) * 0.02, Math.min(1, dt * 4));
     crane.open = lerp(crane.open, 0.55, Math.min(1, dt * 6));
@@ -2593,6 +2619,7 @@
     if (sVal) sVal.textContent = qs + '%';
     if (vChk) vChk.checked = vis;
     document.body.classList.toggle('view-full', u.view !== 'machine');
+    if (fitBoxToScreen() && capsules.length && !anim) { buildPile(); pourPile(); }
     const vwSel = $('admView');
     if (vwSel) vwSel.value = u.view === 'machine' ? 'machine' : 'full';
     const thSel = $('admTheme');

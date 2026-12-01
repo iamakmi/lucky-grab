@@ -794,3 +794,6 @@ body.view-full .vignette {
   background: radial-gradient(130% 100% at 50% 45%, rgba(0, 0, 0, 0) 60%, rgba(3, 2, 9, 0.55) 100%);
 }
 body.view-full .qr-panel.pos-bottom-center .qr-hint { display: none; }
+
+/* 남은 경품 줄은 보이지 않게 (기계가 화면을 꽉 채움) */
+.prize-bar { display: none !important; }
