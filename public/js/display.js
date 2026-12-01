@@ -258,6 +258,14 @@
   // 간판에 넣을 똑똑똑 마크 (3칸 로고)
   const markImg = new Image();
   markImg.src = 'images/ddd_logo_boxes.png';
+  // 구슬에 넣을 '똑' 손글씨 (로고처럼 분홍 구슬엔 하늘 글자, 노랑엔 분홍, 하늘엔 노랑)
+  const TTOK = {};
+  [['#E10098', 'images/ttok_1.png'], ['#FFD600', 'images/ttok_2.png'], ['#00A3FF', 'images/ttok_3.png']].forEach(([col, src]) => {
+    const im = new Image();
+    im.onload = () => spriteCache.clear();   // 글자가 늦게 오면 구슬을 다시 그림
+    im.src = src;
+    TTOK[col] = im;
+  });
 
   /* ------------------------------------------------- 월별 분위기 템플릿 */
   // bok: 배경 네온빛 3가지, bulbs: 간판 전구 색, sub: 간판 아랫줄, deco: 간판 양옆 장식, fall: 내리는 것
@@ -370,7 +378,17 @@
     g.fillStyle = rim;
     g.fillRect(0, 0, SZ, SZ);
 
-    // 4) 경품 그림을 크게 (구슬 앞면에 새긴 느낌)
+    // 4) 똑똑똑 '똑' 글자
+    const tt = TTOK[col];
+    if (tt && tt.complete && tt.naturalWidth) {
+      const th = R * 1.18, tw = th * (tt.naturalWidth / tt.naturalHeight);
+      g.save();
+      g.shadowColor = 'rgba(0,0,0,0.25)';
+      g.shadowBlur = R * 0.06;
+      g.shadowOffsetY = R * 0.03;
+      g.drawImage(tt, cx - tw / 2, cy - th / 2 + R * 0.04, tw, th);
+      g.restore();
+    }
     if (emoji) {
       g.save();
       g.font = `${Math.round(R * 1.05)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
