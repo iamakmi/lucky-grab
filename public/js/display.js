@@ -474,7 +474,7 @@
           const e = Math.pow(x / (PILE.spanX / 2 + 0.35), 2) * 0.9 + Math.pow(z / (PILE.spanZ / 2 + 0.35), 2) * 1.0;
           if (e > 1.02) continue;
           // 배출구 자리는 비워 둡니다
-          if (x > CHUTE.x0 - 0.42 && z > CHUTE.z0 - 0.42) continue;
+          if (x > CHUTE.x0 - PILE.r - 0.1 && z > CHUTE.z0 - PILE.r - 0.1) continue;
           // 위로 갈수록 가운데로 모이는 둑 모양
           const skip = layer === 0 ? 0 : layer === 1 ? 0.05 + e * 0.42 : 0.32 + e * 0.55;
           if (Math.random() < skip) continue;
@@ -512,6 +512,17 @@
   }
   let pourSoundT = 0;
 
+  // 구슬이 밀려도 배출구 벽 안으로 파고들지 않게
+  function keepOutOfChute(c) {
+    const m = c.r + 0.03;
+    const px = c.x + c.ox, pz = c.z + c.oz;
+    if (px > CHUTE.x0 - m && pz > CHUTE.z0 - m && c.y < CH_H + c.r) {
+      const dx = px - (CHUTE.x0 - m), dz = pz - (CHUTE.z0 - m);
+      if (dx < dz) { c.ox -= dx; c.vx = Math.min(0, c.vx); }
+      else { c.oz -= dz; c.vz = Math.min(0, c.vz); }
+    }
+  }
+
   function updatePile(dt) {
     pourSoundT -= dt;
     for (const c of capsules) {
@@ -533,6 +544,7 @@
     }
     for (const c of capsules) {
       if (c.delay > 0) continue;
+      keepOutOfChute(c);
       if (c.vx || c.vy || c.vz || c.ox || c.oy || c.oz) {
         const k = 120, d = 11;
         c.vx += (-c.ox * k - c.vx * d) * dt;
@@ -1143,28 +1155,67 @@
       poly3([[-hx, 0, -hz], [hx, 0, -hz], [hx, 0, hz], [-hx, 0, hz]], g, 'rgba(150, 220, 255, 0.25)', 1.5);
     }
 
-    // 5) 입체 아크릴 경품 배출구 (Chute Box — 투명 격벽과 네온 가드레일)
-    const chH = 0.62;
-    const chWall1 = [[CHUTE.x0, 0, CHUTE.z0], [CHUTE.x1, 0, CHUTE.z0], [CHUTE.x1, chH, CHUTE.z0], [CHUTE.x0, chH, CHUTE.z0]];
-    const chWall2 = [[CHUTE.x0, 0, CHUTE.z0], [CHUTE.x0, 0, CHUTE.z1], [CHUTE.x0, chH, CHUTE.z1], [CHUTE.x0, chH, CHUTE.z0]];
-    poly3(chWall1, 'rgba(90, 220, 255, 0.10)', 'rgba(110, 235, 255, 0.55)', 1.6);
-    poly3(chWall2, 'rgba(90, 220, 255, 0.14)', 'rgba(110, 235, 255, 0.65)', 1.6);
+  }
 
-    const hole = [[CHUTE.x0, 0.008, CHUTE.z0], [CHUTE.x1, 0.008, CHUTE.z0], [CHUTE.x1, 0.008, CHUTE.z1], [CHUTE.x0, 0.008, CHUTE.z1]];
-    poly3(hole, 'rgba(3, 2, 10, 0.96)', 'rgba(69, 233, 255, 0.85)', 2.4);
-    line3([CHUTE.x0, chH, CHUTE.z0], [CHUTE.x1, chH, CHUTE.z0], '#70f3ff', 2.6, 'rgba(69,233,255,0.8)', 14);
-    line3([CHUTE.x0, chH, CHUTE.z0], [CHUTE.x0, chH, CHUTE.z1], '#70f3ff', 2.6, 'rgba(69,233,255,0.8)', 14);
-
-    const hc = project([CHUTE_C[0], 0.02, CHUTE_C[2]]);
-    if (hc) {
-      ctx.save();
-      ctx.shadowColor = 'rgba(69,233,255,0.75)';
-      ctx.shadowBlur = 26;
-      ctx.beginPath();
-      ctx.ellipse(hc.x, hc.y, 0.44 * hc.s, 0.18 * hc.s, 0, 0, TAU);
-      ctx.fillStyle = 'rgba(69,233,255,0.12)';
-      ctx.fill();
-      ctx.restore();
+  // 경품 배출구 — 구슬 더미보다 앞에 있으므로 구슬을 그린 뒤에 그림
+  // part: 'back' = 바닥 구멍 + 안쪽 두 벽(구슬 쪽), 'front' = 앞쪽 두 벽 + 테두리
+  const CH_H = 0.78;
+  function drawChute(part) {
+    const { x0, x1, z0, z1 } = CHUTE;
+    const H = CH_H;
+    if (part === 'back') {
+      const hole = [[x0, 0.008, z0], [x1, 0.008, z0], [x1, 0.008, z1], [x0, 0.008, z1]];
+      poly3(hole, 'rgba(6, 4, 18, 0.97)', 'rgba(0, 163, 255, 0.7)', 2);
+      const hc = project([CHUTE_C[0], 0.02, CHUTE_C[2]]);
+      if (hc) {
+        ctx.save();
+        const hg = ctx.createRadialGradient(hc.x, hc.y, 0, hc.x, hc.y, 0.5 * hc.s);
+        hg.addColorStop(0, 'rgba(255, 214, 0, 0.22)');
+        hg.addColorStop(1, 'rgba(255, 214, 0, 0)');
+        ctx.fillStyle = hg;
+        ctx.beginPath();
+        ctx.ellipse(hc.x, hc.y, 0.5 * hc.s, 0.2 * hc.s, 0, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      }
+      // 구슬 쪽 두 벽 — 젖빛 아크릴 (뒤의 구슬이 은은하게 비쳐 보임)
+      const wallG = (pts) => {
+        const pa = project(pts[0]), pb = project(pts[3]);
+        if (!pa || !pb) return 'rgba(200,235,255,0.16)';
+        const g = ctx.createLinearGradient(0, pb.y, 0, pa.y);
+        g.addColorStop(0, 'rgba(220,240,255,0.30)');
+        g.addColorStop(1, 'rgba(160,215,255,0.12)');
+        return g;
+      };
+      const wBack = [[x0, 0, z0], [x1, 0, z0], [x1, H, z0], [x0, H, z0]];
+      const wLeft = [[x0, 0, z0], [x0, 0, z1], [x0, H, z1], [x0, H, z0]];
+      poly3(wBack, wallG(wBack), 'rgba(160, 225, 255, 0.55)', 1.4);
+      poly3(wLeft, wallG(wLeft), 'rgba(160, 225, 255, 0.65)', 1.4);
+    } else {
+      // 앞쪽 두 벽 — 낮고 투명하게
+      const wFront = [[x0, 0, z1], [x1, 0, z1], [x1, H * 0.55, z1], [x0, H * 0.55, z1]];
+      const wRight = [[x1, 0, z0], [x1, 0, z1], [x1, H * 0.55, z1], [x1, H * 0.55, z0]];
+      poly3(wRight, 'rgba(200, 235, 255, 0.10)', 'rgba(160, 225, 255, 0.45)', 1.2);
+      poly3(wFront, 'rgba(200, 235, 255, 0.14)', 'rgba(160, 225, 255, 0.5)', 1.2);
+      // 테두리 네온 (똑똑똑 색: 하늘·분홍)
+      line3([x0, H, z0], [x1, H, z0], '#7fd3ff', 2.4, 'rgba(0,163,255,0.8)', 12);
+      line3([x0, H, z0], [x0, H, z1], '#7fd3ff', 2.4, 'rgba(0,163,255,0.8)', 12);
+      line3([x1, H, z0], [x1, H * 0.55, z0], 'rgba(160,225,255,0.6)', 1.4);
+      line3([x0, H, z1], [x0, H * 0.55, z1], 'rgba(160,225,255,0.6)', 1.4);
+      line3([x0, H * 0.55, z1], [x1, H * 0.55, z1], '#ff6fc8', 2.4, 'rgba(225,0,152,0.8)', 12);
+      line3([x1, H * 0.55, z0], [x1, H * 0.55, z1], '#ff6fc8', 2.4, 'rgba(225,0,152,0.8)', 12);
+      const lp = project([(x0 + x1) / 2, H * 0.27, z1 + 0.01]);
+      if (lp) {
+        ctx.save();
+        ctx.font = `900 ${Math.max(8, lp.s * 0.13)}px "Noto Sans KR", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.shadowColor = 'rgba(255,214,0,0.9)';
+        ctx.shadowBlur = 10;
+        ctx.fillText('🎁 경품', lp.x, lp.y);
+        ctx.restore();
+      }
     }
   }
 
@@ -1840,11 +1891,13 @@
     drawFloorShadow();
     drawInterior();
     drawCapsules();
+    drawChute('back');
     drawAimRing();
     // 쥔 구슬을 먼저 그리고 집게 손가락을 위에 → 손가락이 구슬을 감싼 모습
     if (anim && anim.capsulePos) drawHeldCapsule(anim.capsulePos, anim.color, 1, anim.variant);
     drawCrane();
     if (falling) drawHeldCapsule([falling.x, falling.y, falling.z], falling.color, 1, falling.variant);
+    drawChute('front');
     drawDust();
     drawGlassFront();
     drawFrameEdges();
