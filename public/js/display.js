@@ -179,7 +179,7 @@
 
   function setBasis(dist) {
     const full = ((S.uiSettings || {}).view !== 'machine');
-    cam.pitch = full ? 0.2 : (W / H < 0.95 ? 0.40 : 0.455);   // 크게 보기는 정면에 가깝게
+    cam.pitch = full ? 0.035 : (W / H < 0.95 ? 0.40 : 0.455);   // 크게 보기는 정면에서 보는 모양
     const ty = full ? 1.9 : 2.05;
     cam.eye = [0, ty + Math.sin(cam.pitch) * dist, Math.cos(cam.pitch) * dist];
     cam.target = [0, ty, 0];
@@ -209,7 +209,7 @@
     FIT_FULL.length = 0;
     for (const x of [-BOX.hx, BOX.hx]) {
       FIT_FULL.push([x, -0.02, BOX.hz]);
-      FIT_FULL.push([x, BOX.top, BOX.hz]);
+      FIT_FULL.push([x, BOX.top - 0.45, BOX.hz]);   // 천장은 화면 밖으로 (줄만 보이게)
     }
   }
   // 크게 보기: 화면 가로·세로 비율에 맞춰 기계 상자 폭을 늘려 화면을 꽉 채움
@@ -219,7 +219,7 @@
     let hx = 3.0;
     if (full && W && H) {
       // 앞유리 높이(바닥~천장)와 화면 비율로 필요한 폭 계산 (원근 때문에 약간 덜 넓게)
-      hx = clamp((BOX.top + 0.05) * (W / H) / 2 * 0.93, 3.0, 5.2);
+      hx = clamp((BOX.top - 0.4) * (W / H) / 2 * 0.97, 3.0, 5.2);
     }
     if (Math.abs(hx - lastHx) < 0.02 && FIT_FULL.length) return false;
     lastHx = hx;
@@ -620,8 +620,10 @@
   const crane = {
     x: 0, z: 0, hubY: 2.72,
     vx: 0, vz: 0,
-    open: 0.55,        // 0 = 다 붙음, 1 = 활짝
-    sway: 0
+    open: 0.55,        // 0 = 다 붙음, 1 = 활짝 (평소 세 발 공통)
+    po: [0.55, 0.55, 0.55],   // 발 3개 각각의 벌림 (뽑을 때는 발마다 따로 움직이고 따로 막힘)
+    sway: 0,
+    swayV: 0           // 와이어 흔들림 속도
   };
   const input = { x: 0, z: 0 };   // 서버에서 온 컨트롤러 입력
   const kb = { x: 0, z: 0 };      // 키보드 입력
@@ -644,51 +646,201 @@
   const GRIP = 0.5;       // 구슬을 쥐었을 때 집게 벌림 (손가락 끝이 구슬 표면에 닿는 정도)
   const HOLD_DY = 0.62 * CLAW_S;   // 쥐었을 때 집게 몸통 아래 구슬 중심까지 거리
 
-  // 인형뽑기 집게: 조준한 자리에서 그대로 수직으로 떨어짐 (구슬을 끌어오지 않음)
-  // canMiss=true 이면 가운데에 못 들어온 구슬은 미끄러져 놓침
+  /* =================================================================
+     인형뽑기 집게 물리
+     - 버튼 → 중력 가속도로 수직 낙하 → 닿으면 반동 후 가라앉음
+     - 발 3개에 각각 충돌체(손끝·갈고리·가운데 3점)가 있고, 발은 경첩처럼
+       '벌림'만 바뀜(0.12~1.15 사이로 제한). 모터가 발을 오므리다 구슬에 닿으면 막힘
+     - 구슬을 집게 가운데로 끌어오는 보정은 없음. 발이 구슬을 밀고 조일 뿐
+     - 다 오므렸을 때 구슬 중심이 포켓 반경 안 + 발 2개 이상 닿음 + 쥐는 힘×마찰 ≥ 무게
+       일 때만 들림. 아니면 발끝이 곡면을 스치며 헛돌고 구슬은 빠짐
+     - 들고 올라갈 때 구슬은 자유 물체(중력·감쇠)로 발 충돌체 위에 얹혀 있음
+       → 중심이 어긋나 있으면 올라가다 굴러 떨어질 수 있음
+     ================================================================= */
+  const PRONG_ANGLES = [Math.PI * 0.5, Math.PI * 1.1666, Math.PI * 1.8333];
+  const PHYS = {
+    gravity: 9.5,        // 집게 낙하 중력
+    ballGravity: 9.8,    // 구슬 중력
+    openMax: 1.15, openMin: 0.12,   // 발 경첩 각도 제한
+    closeSpeed: 1.55,    // 모터가 발을 오므리는 속도(벌림/초)
+    holdSqueeze: 0.8,    // 들고 있을 때 계속 조이는 힘(벌림/초)
+    tipR: 0.05,          // 발 충돌체 반지름 (CLAW_S 곱함)
+    pocketR: 0.6,        // 포켓 반경 = 구슬 반지름 × 이 값
+    gripTorque: 1.0, friction: 0.55, ballWeight: 0.9,   // 쥐는 힘 판정
+    damping: 2.2         // 쥔 구슬 흔들림 감쇠
+  };
+
+  // 발 i의 충돌점 (그리기와 같은 모양) — 벌림 o
+  function prongColliders(i, o) {
+    const K = CLAW_S;
+    const ang = PRONG_ANGLES[i];
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const cxw = crane.x + crane.sway * 0.12 * 0.4;
+    const spread = (0.16 + 0.58 * o) * K;
+    const H0 = crane.hubY;
+    const at = (rad, y) => [cxw + ca * rad, y, crane.z + sa * rad];
+    const t = at(spread * 0.62, H0 - 0.86 * K);
+    const h = at(spread * 0.62 - 0.13 * K, H0 - 0.95 * K);
+    const m = at(spread * 0.8, H0 - 0.62 * K);
+    const mt = [(m[0] + t[0]) / 2, (m[1] + t[1]) / 2, (m[2] + t[2]) / 2];
+    const th = [(t[0] + h[0]) / 2, (t[1] + h[1]) / 2, (t[2] + h[2]) / 2];
+    return [t, h, m, mt, th];   // 손가락을 따라 5점 — 구슬이 점 사이로 새지 않게
+  }
+  // 실제 인형뽑기처럼 세 발은 한 모터·링크로 함께 움직임: 가장 많이 막힌 발의 각도를 셋이 공유
+  function linkProngs(po) {
+    const o = Math.max(po[0], po[1], po[2]);
+    po[0] = po[1] = po[2] = o;
+  }
+  // 벌림이 1 바뀔 때 손끝이 움직이는 거리 (발을 막을 때 쓰는 환산값)
+  const OPEN_TO_DIST = 0.58 * 0.62;
+
+  // 집게 몸통 바로 아래 포켓 중심 (구슬이 잘 잡혔을 때 있는 자리)
+  function pocketCenter() {
+    return [crane.x + crane.sway * 0.12 * 0.4, crane.hubY - HOLD_DY, crane.z];
+  }
+
+  // 구슬(위치 p, 반지름 r)과 발 충돌 → { pen, n, i } 목록
+  function prongContacts(p, r, po) {
+    const out = [];
+    const cr = PHYS.tipR * CLAW_S;
+    for (let i = 0; i < 3; i++) {
+      for (const q of prongColliders(i, po[i])) {
+        const dx = p[0] - q[0], dy = p[1] - q[1], dz = p[2] - q[2];
+        const d = Math.hypot(dx, dy, dz) || 1e-4;
+        const pen = r + cr - d;
+        if (pen > 0) out.push({ i, pen, n: [dx / d, dy / d, dz / d] });
+      }
+    }
+    return out;
+  }
+
+  // 더미 구슬 c의 현재 위치
+  const ballPos = (c) => [c.x + c.ox, c.y + c.oy + (c.dy || 0), c.z + c.oz];
+
+  // 발 ↔ 더미 구슬 충돌 풀기: 구슬은 밀리고(더미 스프링이 버팀), 발은 막혀 덜 오므라짐
+  // ballShare: 겹친 만큼 중 구슬이 밀려나는 비율 (나머지는 발이 막힘)
+  function resolvePronsVsPile(po, ballShare, touched) {
+    for (const c of capsules) {
+      if (c.delay > 0) continue;
+      if (Math.hypot(c.x + c.ox - crane.x, c.z + c.oz - crane.z) > 1.3) continue;
+      const cs = prongContacts(ballPos(c), c.r, po);
+      for (const k of cs) {
+        // 구슬 밀기 (아래로는 거의 못 감 — 더미가 받침)
+        c.ox += k.n[0] * k.pen * ballShare;
+        c.oz += k.n[2] * k.pen * ballShare;
+        c.oy = Math.max(-0.04, c.oy + k.n[1] * k.pen * ballShare);
+        c.vx += k.n[0] * k.pen * ballShare * 30;
+        c.vz += k.n[2] * k.pen * ballShare * 30;
+        // 발 막기: 남은 겹침만큼 다시 벌어짐
+        po[k.i] = Math.min(PHYS.openMax, po[k.i] + (k.pen * (1 - ballShare)) / (OPEN_TO_DIST * CLAW_S));
+        if (touched) {
+          touched.set(c, (touched.get(c) || new Set()).add(k.i));
+        }
+      }
+    }
+  }
+
+  // 낙하 중 멈출 높이 판단: 몸통이 구슬 윗면에 닿거나, 발이 구슬을 깊게 찌르거나, 바닥
+  function dropBlocked() {
+    const K = CLAW_S;
+    const bodyR = 0.17 * K;
+    for (const c of capsules) {
+      if (c.delay > 0) continue;
+      const p = ballPos(c);
+      const d = Math.hypot(p[0] - crane.x, p[2] - crane.z);
+      // 몸통 바닥(구슬 중심이 포켓에 있을 때 구슬 윗면과 맞닿는 높이)
+      if (d < c.r + bodyR) {
+        const top = d < c.r ? p[1] + Math.sqrt(c.r * c.r - d * d) : p[1];
+        if (crane.hubY - (HOLD_DY - c.r) <= top) return true;
+      }
+    }
+    // 발 끝이 구슬을 위에서 찍음 (말랑한 더미라 조금은 파고듦)
+    for (const c of capsules) {
+      if (c.delay > 0) continue;
+      const cs = prongContacts(ballPos(c), c.r, crane.po);
+      for (const k of cs) if (k.pen > 0.13 && k.n[1] < -0.3) return true;
+    }
+    return crane.hubY <= 0.95 * K + 0.02;
+  }
+
   function startGrabAnim(prize, playerLabel, canMiss) {
     if (anim) return;
-    // 집게 바로 아래에서 가장 먼저 닿는 구슬 (가깝고 위에 있는 것)
-    let target = null, best = Infinity;
-    for (const c of capsules) {
-      if (c.delay > 0 || c.dy > 0) continue;
-      const d = Math.hypot(c.x + c.ox - crane.x, c.z + c.oz - crane.z);
-      if (d > 0.8) continue;
-      const score = d - c.y * 0.55;
-      if (score < best) { best = score; target = c; }
-    }
-    const off = target ? Math.hypot(target.x + target.ox - crane.x, target.z + target.oz - crane.z) : 9;
-    // 가운데(집게 발 안)에 들어왔으면 잡힘, 가장자리면 확률, 멀면 놓침
-    let success;
-    if (!canMiss) success = !!target;
-    else if (off < 0.22) success = Math.random() < 0.93;
-    else if (off < 0.45) success = Math.random() < 1 - (off - 0.22) / 0.23 * 0.85;
-    else success = false;
-    if (!target) success = false;
-    // 서버 모드(무조건 당첨)에서 대상이 없으면 가장 가까운 구슬
-    if (!canMiss && !target) {
-      for (const c of capsules) {
-        const d = Math.hypot(c.x - crane.x, c.z - crane.z);
-        if (d < best) { best = d; target = c; }
-      }
-      success = !!target;
-    }
-    const topY = target ? target.y + target.oy : 0.4;
     anim = {
       t: 0, phase: 'open', pt: 0,
-      prize, playerLabel, canMiss: !!canMiss, success,
-      target,
-      color: target ? target.color : brandColor(),
-      variant: target ? target.variant : 0,
+      prize, playerLabel, canMiss: !!canMiss,
       cx: crane.x, cz: crane.z,
-      // 성공: 구슬을 손가락 사이에 감쌀 높이까지 / 실패: 구슬 윗면에 걸려 더 못 내려감
-      grabY: success ? topY + HOLD_DY : (target && off < 0.65 ? topY + 0.95 * CLAW_S - off * 0.4 : 0.95),
-      vy: 0, bounce: 0, impacted: false,
-      ball: null,
+      vy: 0, impactV: 0, landY: crane.hubY,
       startHub: crane.hubY,
-      held: false, dropped: false, droppedSent: false,
-      grabbedCapsule: null, capsulePos: null
+      stall: 0,
+      grabbed: null,     // 쥔 구슬의 더미 정보 (색·모양·원래 자리)
+      ball: null,        // 쥔 구슬 자유 물체 { x,y,z, vx,vy,vz, r }
+      color: brandColor(), variant: 0,
+      held: false, dropped: false, droppedSent: false, slipped: false,
+      capsulePos: null
     };
+    crane.po = [crane.open, crane.open, crane.open];
+  }
+
+  // 쥔 구슬이 빠짐 → 원래 자리 쪽으로 중력 낙하해 더미로 돌아감 (통통 튐)
+  function slipBall(a, why) {
+    const b = a.ball, c = a.grabbed;
+    if (!b || !c) return;
+    c.ox = b.x - c.x; c.oz = b.z - c.z; c.oy = 0;
+    c.vx = b.vx * 0.5; c.vz = b.vz * 0.5; c.vy = 0;
+    c.dy = Math.max(0, b.y - c.y); c.dvy = Math.min(0, b.vy); c.delay = 0; c.bounces = 0;
+    capsules.push(c);
+    a.ball = null; a.held = false; a.capsulePos = null; a.slipped = true;
+    a.grabbed = null;
+    Sound.clack();
+    nudgePile(c.x, c.z, 0.4);
+  }
+
+  // 쥔 구슬 물리 한 단계: 중력 → 발 충돌체에 얹힘 → 감쇠
+  function stepHeldBall(a, dt) {
+    const b = a.ball;
+    // 집게(포켓)가 이번 프레임에 움직인 속도 — 닿은 손가락이 마찰로 구슬을 함께 끌고 감
+    const pcNow = pocketCenter();
+    const cv = a.lastPc ? [(pcNow[0] - a.lastPc[0]) / dt, (pcNow[1] - a.lastPc[1]) / dt, (pcNow[2] - a.lastPc[2]) / dt] : [0, 0, 0];
+    a.lastPc = pcNow;
+    const steps = 4, h = dt / steps;
+    for (let s = 0; s < steps; s++) {
+      b.vy -= PHYS.ballGravity * h;
+      b.x += b.vx * h; b.y += b.vy * h; b.z += b.vz * h;
+      // 발은 계속 살짝 조이는 힘을 줌 (쥐는 토크)
+      for (let i = 0; i < 3; i++) crane.po[i] = Math.max(PHYS.openMin, crane.po[i] - PHYS.holdSqueeze * h);
+      const cs = prongContacts([b.x, b.y, b.z], b.r, crane.po);
+      for (const k of cs) {
+        // 구슬 85%, 발 15% 나눠서 겹침 풀기 (모터가 잡고 있어 발은 조금만 벌어짐)
+        const share = 0.85;
+        b.x += k.n[0] * k.pen * share; b.y += k.n[1] * k.pen * share; b.z += k.n[2] * k.pen * share;
+        crane.po[k.i] = Math.min(PHYS.openMax, crane.po[k.i] + (k.pen * (1 - share)) / (OPEN_TO_DIST * CLAW_S));
+        linkProngs(crane.po);
+        // 닿은 방향 속도 제거 + 마찰(접선 속도 줄임)
+        const vn = b.vx * k.n[0] + b.vy * k.n[1] + b.vz * k.n[2];
+        if (vn < 0) { b.vx -= vn * k.n[0]; b.vy -= vn * k.n[1]; b.vz -= vn * k.n[2]; }
+        // 마찰: 닿은 손가락 속도 쪽으로 구슬 속도가 따라감 (젖빛 유리라 적당히 미끄러움)
+        const mu = PHYS.friction * 0.35;
+        b.vx = lerp(b.vx, cv[0], mu); b.vz = lerp(b.vz, cv[2], mu);
+        if (cv[1] > 0) b.vy = Math.max(b.vy, lerp(b.vy, cv[1], mu));
+      }
+      // 몸통 바닥에 머리가 닿으면 막힘
+      const pc = pocketCenter();
+      const topLimit = pc[1] + 0.02;
+      if (b.y > topLimit) { b.y = topLimit; if (b.vy > 0) b.vy = 0; }
+      const damp = Math.exp(-PHYS.damping * h);
+      b.vx *= damp; b.vy *= damp; b.vz *= damp;
+    }
+    a.capsulePos = [b.x, b.y, b.z];
+    // 손 밖으로 빠졌는지 (포켓 아래로 많이 처지거나 옆으로 벗어남)
+    const pc = pocketCenter();
+    const off = Math.hypot(b.x - pc[0], b.z - pc[2]);
+    if (b.y < pc[1] - b.r * 1.1 || off > b.r * 1.15) {
+      if (!a.canMiss) {   // 서버 모드(무조건 당첨)는 놓치지 않게 붙잡아 둠
+        b.x = pc[0]; b.y = pc[1]; b.z = pc[2]; b.vx = b.vy = b.vz = 0;
+      } else {
+        slipBall(a, 'fell');
+      }
+    }
   }
 
   function removeCapsule(c) {
@@ -716,144 +868,181 @@
     crane.sway = lerp(crane.sway, (crane.x - prevX) * 6, Math.min(1, dt * 8));
     crane.hubY = lerp(crane.hubY, 2.72 + Math.sin(nowSec() * 1.4) * 0.02, Math.min(1, dt * 4));
     crane.open = lerp(crane.open, 0.55, Math.min(1, dt * 6));
+    crane.po[0] = crane.po[1] = crane.po[2] = crane.open;
   }
 
   function updateAnim(dt) {
     const a = anim;
     a.t += dt;
     a.pt += dt;
-    const prevX = crane.x;
+    const prevX = crane.x, prevZ = crane.z, prevHub = crane.hubY;
     const next = (ph) => { a.phase = ph; a.pt = 0; };
-    const easeOutQuart = (x) => 1 - Math.pow(1 - x, 4);
+    const allPo = (v) => { crane.po[0] = crane.po[1] = crane.po[2] = v; };
 
     switch (a.phase) {
-      case 'open': {          // 1) 버튼 → 집게가 덜컥 벌어짐
+      case 'open': {          // 1) 버튼 → 집게가 덜컥 벌어짐 (아직 안 떨어짐)
         const k = Math.min(1, a.pt / 0.28);
-        crane.open = lerp(0.55, 1.15, easeOut(k));
+        allPo(lerp(0.55, PHYS.openMax, easeOut(k)));
         crane.hubY = a.startHub + Math.sin(k * Math.PI) * 0.03;
         if (k >= 1) next('drop');
         break;
       }
-      case 'drop': {          // 2) 무게로 수직 낙하 (점점 빨라짐)
-        a.vy -= 9.5 * dt;
-        crane.hubY += a.vy * dt;
-        crane.open = 1.15;
-        pushPile(crane.x, crane.z, crane.hubY - 0.95 * CLAW_S, crane.open, dt, a.success ? a.target : null);
-        if (crane.hubY <= a.grabY) {
-          crane.hubY = a.grabY;
-          a.impactV = Math.min(3, -a.vy);
-          a.vy = 0;
-          Sound.thud();
-          // 쿵! 부딪힌 자리 주변 구슬이 튕겨 흔들림
-          nudgePile(crane.x, crane.z, 0.6 + a.impactV * 0.25);
-          next('impact');
-        }
-        break;
-      }
-      case 'impact': {        // 3) 금속성 반동 — 살짝 튕겼다가 가라앉음
-        const k = a.pt / 0.32;
-        crane.hubY = a.grabY + Math.exp(-k * 4) * Math.sin(k * Math.PI * 2.2) * 0.05 * (a.impactV || 1);
-        crane.open = 1.15 + Math.exp(-k * 4) * Math.sin(k * Math.PI * 3) * 0.06;
-        if (k >= 1) { crane.hubY = a.grabY; next('close'); }
-        break;
-      }
-      case 'close': {         // 4) 기계 장력으로 오므라듦
-        const k = Math.min(1, a.pt / 0.62);
-        if (a.success) {
-          // 손가락이 구슬 곡면에 닿으면 거기서 멈춤 — 가운데 쪽으로 살짝 밀려 들어옴(발이 미는 만큼만)
-          crane.open = lerp(1.15, GRIP, easeOutQuart(k));
-          const tg = a.target;
-          if (tg && !a.held) {
-            tg.ox = lerp(tg.ox, crane.x - tg.x, k * 0.18);
-            tg.oz = lerp(tg.oz, crane.z - tg.z, k * 0.18);
+      case 'drop': {          // 2) 중력 가속 수직 낙하 — 등속이 아니라 점점 빨라짐
+        const steps = 3, h = dt / steps;
+        for (let s = 0; s < steps; s++) {
+          a.vy -= PHYS.gravity * h;
+          crane.hubY += a.vy * h;
+          if (dropBlocked()) {
+            a.impactV = Math.min(3.5, -a.vy);
+            a.vy = 0;
+            a.landY = crane.hubY;
+            Sound.thud();
+            nudgePile(crane.x, crane.z, 0.5 + a.impactV * 0.3);   // 쿵! 주변이 튐
+            next('impact');
+            break;
           }
-          if (k >= 1 && !a.held) {
+        }
+        pushPile(crane.x, crane.z, crane.hubY - 0.95 * CLAW_S, PHYS.openMax, dt, null);
+        resolvePronsVsPile(crane.po, 0.9, null);   // 내려가며 발이 구슬을 비집음
+        break;
+      }
+      case 'impact': {        // 3) 충격 반동 — 감쇠 진동 후 살짝 가라앉음
+        const k = a.pt / 0.36;
+        const amp = 0.045 * a.impactV;
+        crane.hubY = a.landY + Math.exp(-k * 4.5) * Math.sin(k * Math.PI * 2.4) * amp - 0.025 * Math.min(1, k * 2);
+        for (let i = 0; i < 3; i++) crane.po[i] = PHYS.openMax + Math.exp(-k * 4) * Math.sin(k * Math.PI * 3 + i) * 0.05;
+        if (k >= 1) { a.landY = crane.hubY; next('close'); }
+        break;
+      }
+      case 'close': {         // 4) 모터가 발 3개를 오므림 → 닿으면 각각 막힘
+        crane.hubY = a.landY;
+        const before = crane.po.slice();
+        for (let i = 0; i < 3; i++) crane.po[i] = Math.max(PHYS.openMin, crane.po[i] - PHYS.closeSpeed * dt);
+        const touched = new Map();
+        // 발이 구슬을 밀고(55%) 발도 막힘(45%) — 구슬을 끌어오는 보정은 없음
+        for (let it = 0; it < 3; it++) { resolvePronsVsPile(crane.po, 0.55, touched); linkProngs(crane.po); }
+        const moved = Math.abs(crane.po[0] - before[0]) + Math.abs(crane.po[1] - before[1]) + Math.abs(crane.po[2] - before[2]);
+        a.stall = moved < 0.004 ? a.stall + dt : 0;
+        a.lastTouched = touched;
+        const done = crane.po.every((v) => v <= PHYS.openMin + 1e-3) || a.stall > 0.14 || a.pt > 1.1;
+        if (done) {
+          // 판정: 발 2개 이상 닿은 구슬 중, 중심이 포켓 반경 안에 있는 것
+          const pc = pocketCenter();
+          let best = null, bestOff = Infinity;
+          touched.forEach((set, c) => {
+            const p = ballPos(c);
+            const off = Math.hypot(p[0] - pc[0], p[2] - pc[2]);
+            if (set.size >= 2 && off < bestOff) { best = c; bestOff = off; }
+          });
+          let ok = false;
+          if (best) {
+            const pocket = best.r * PHYS.pocketR;
+            const centered = 1 - bestOff / pocket;                       // 1 = 정중앙, 0 = 포켓 끝
+            const hold = PHYS.gripTorque * PHYS.friction * Math.max(0, centered) * (touched.get(best).size / 3);
+            ok = bestOff < pocket && hold * 2.2 >= PHYS.ballWeight * PHYS.friction;
+            if (!a.canMiss) ok = true;
+          }
+          if (ok) {
+            const p = ballPos(best);
+            a.ball = { x: p[0], y: p[1], z: p[2], vx: 0, vy: 0, vz: 0, r: best.r };
+            a.grabbed = best;
+            a.color = best.color; a.variant = best.variant;
+            capsules.splice(capsules.indexOf(best), 1);
             a.held = true;
-            if (tg) {
-              a.ball = { x: tg.x + tg.ox, y: tg.y + tg.oy, z: tg.z + tg.oz, vx: 0, vy: 0, vz: 0 };
-              a.grabbedCapsule = tg;
-              capsules.splice(capsules.indexOf(tg), 1);
-              nudgePile(tg.x, tg.z, 0.3);
-            }
+            a.capsulePos = p;
             Sound.clack();
             next('tense');
+          } else {
+            // 헛잡음: 발끝이 매끈한 곡면을 스치며 끝까지 오므라듦, 구슬은 밀려 굴러감
+            a.slipped = true;
+            if (best || touched.size) Sound.clack();
+            next('graze');
           }
-        } else {
-          // 놓침: 발끝이 매끈한 표면을 긁고 미끄러지며 빈손으로 닫힘, 구슬은 밀려 굴러감
-          crane.open = lerp(1.15, 0.2, easeInOut(k));
-          const tg = a.target;
-          if (tg && k > 0.25 && k < 0.8) {
-            const dx = (tg.x + tg.ox) - crane.x, dz = (tg.z + tg.oz) - crane.z;
-            const d = Math.hypot(dx, dz) || 0.001;
-            tg.vx += (dx / d) * 9 * dt; tg.vz += (dz / d) * 9 * dt; tg.vy += 3 * dt;
-            if (!a.slipSound) { a.slipSound = true; Sound.clack(); }
-          }
-          if (k >= 1) next('tense');
         }
         break;
       }
-      case 'tense': {         // 5) 줄이 팽팽해지며 잠깐 버팀 (무게감)
-        const k = Math.min(1, a.pt / (a.success ? 0.25 : 0.15));
-        crane.hubY = a.grabY - (a.success ? 0.035 : 0.01) * Math.sin(k * Math.PI);
+      case 'graze': {         // 4-b) 헛돌기: 발이 미끄러지며 빈손으로 닫힘
+        for (let i = 0; i < 3; i++) crane.po[i] = Math.max(PHYS.openMin, crane.po[i] - PHYS.closeSpeed * 1.2 * dt);
+        resolvePronsVsPile(crane.po, 1.0, null);   // 이번엔 발이 이기고 구슬이 밀려남
+        linkProngs(crane.po);
+        if (a.pt > 0.35) next('tense');
+        break;
+      }
+      case 'tense': {         // 5) 줄이 팽팽해짐 — 무거우면 더 오래 버팀
+        const dur = a.held ? 0.28 : 0.12;
+        const k = Math.min(1, a.pt / dur);
+        crane.hubY = a.landY - (a.held ? 0.03 : 0.008) * Math.sin(k * Math.PI);
+        if (a.held) stepHeldBall(a, dt);
         if (k >= 1) next('lift');
         break;
       }
-      case 'lift': {          // 6) 들어 올림 — 쥐었으면 천천히 묵직하게, 빈손이면 가볍게
-        const dur = a.success ? 1.0 : 0.75;
+      case 'lift': {          // 6) 들어 올림 — 쥐었으면 천천히 묵직하게(easeInQuad로 시작)
+        const dur = a.held ? 1.05 : 0.7;
         const k = Math.min(1, a.pt / dur);
-        const e = a.success ? (k < 0.3 ? 0.5 * k * k / 0.3 : 0.5 * 0.3 + (easeInOut(k) - easeInOut(0.3)) * (1 - 0.15) / (1 - easeInOut(0.3))) : easeInOut(k);
-        crane.hubY = lerp(a.grabY, 3.5, clamp(a.success ? Math.max(e, easeInOut(k) * 0.9) : e, 0, 1));
-        if (a.success && k < 0.3) nudgePile(a.cx, a.cz, 0.1);
-        if (k >= 1) next(a.success ? 'travel' : 'missHome');
+        const e = a.held ? (k < 0.35 ? (k * k) / 0.35 * 0.5 : 0.35 * 0.5 + (k - 0.35) / 0.65 * (1 - 0.175) * (1 - Math.pow(1 - (k - 0.35) / 0.65, 2) * 0.35)) : easeInOut(k);
+        crane.hubY = lerp(a.landY, 3.5, clamp(e, 0, 1));
+        if (a.held) {
+          // 와이어 흔들림: 구슬이 처지는 만큼 줄이 출렁
+          crane.swayV += (a.ball ? (a.ball.x - crane.x) * -6 : 0) * dt + (Math.random() - 0.5) * 0.4 * dt;
+          stepHeldBall(a, dt);
+          if (k < 0.3) nudgePile(a.cx, a.cz, 0.08);
+        }
+        if (k >= 1) next(a.held ? 'travel' : 'missHome');
         break;
       }
-      case 'travel': {        // 7) 배출구로
+      case 'travel': {        // 7) 배출구로 — 출발·정지 때 구슬이 관성으로 흔들림
         const k = Math.min(1, a.pt / 0.95);
         const e = easeInOut(k);
         crane.x = lerp(a.cx, CHUTE_C[0], e);
         crane.z = lerp(a.cz, CHUTE_C[2] - 0.05, e);
-        crane.hubY = 3.5 + Math.sin(k * Math.PI) * 0.04;
-        crane.open = GRIP;
+        crane.hubY = 3.5 + Math.sin(k * Math.PI) * 0.03;
+        if (a.held) stepHeldBall(a, dt);
+        if (!a.held) { next('missHome'); break; }
         if (k >= 1) next('release');
         break;
       }
-      case 'release': {
+      case 'release': {       // 8) 배출구 위에서 발을 벌림 → 구슬이 중력으로 떨어짐
         const k = Math.min(1, a.pt / 0.5);
         crane.hubY = lerp(3.5, 3.1, easeInOut(Math.min(1, k * 1.6)));
-        crane.open = k > 0.5 ? lerp(GRIP, 1.1, easeOut((k - 0.5) / 0.5)) : GRIP;
-        if (a.held && !a.dropped && k > 0.58) {
-          a.dropped = true;
-          const cp = a.capsulePos || heldPosition();
-          falling = { x: cp[0], y: cp[1], z: cp[2], vy: a.ball ? a.ball.vy : 0, prize: a.prize, color: a.color, variant: a.variant, life: 1 };
-          a.capsulePos = null;
-          a.held = false;
-          Sound.thud();
+        if (k > 0.45) for (let i = 0; i < 3; i++) crane.po[i] = Math.min(1.1, crane.po[i] + 2.2 * dt);
+        if (a.held && a.ball) stepHeldBall(a, dt);
+        if (a.held && a.ball) {
+          // 발이 벌어져 구슬이 빠져나가면 배출구로 낙하
+          const pc = pocketCenter();
+          if (!a.dropped && (k > 0.8 || a.ball.y < pc[1] - a.ball.r * 0.6)) {
+            a.dropped = true;
+            const b = a.ball;
+            falling = { x: b.x, y: b.y, z: b.z, vy: Math.min(0, b.vy), prize: a.prize, color: a.color, variant: a.variant, life: 1 };
+            a.capsulePos = null; a.held = false; a.ball = null;
+            Sound.thud();
+          }
         }
         if (k >= 1) {
-          if (!a.droppedSent) {
+          if (a.dropped && !a.droppedSent) {
             a.droppedSent = true;
             if (S.connected) net.send({ type: 'grab_done' });
             else finishStandaloneGrab(a.prize, a.playerLabel);
             celebrate(a.prize, a.playerLabel);
           }
-          next('home');
+          next(a.dropped ? 'home' : 'missHome');
         }
         break;
       }
       case 'home': {
         const k = Math.min(1, a.pt / 0.7);
         const e = easeInOut(k);
-        crane.open = lerp(1.1, 0.55, e);
+        allPo(lerp(1.1, 0.55, e));
         crane.hubY = lerp(3.1, 2.72, e);
         crane.x = lerp(CHUTE_C[0], 0.9, e);
         crane.z = lerp(CHUTE_C[2] - 0.05, 0.25, e);
         if (k >= 1) { anim = null; crane.open = 0.55; return; }
         break;
       }
-      case 'missHome': {      // 놓친 뒤: 제자리 높이로 돌아오며 집게를 다시 벌림
-        const k = Math.min(1, a.pt / 0.5);
-        crane.hubY = lerp(3.5, 2.72, easeInOut(k));
-        crane.open = lerp(0.2, 0.55, easeInOut(k));
+      case 'missHome': {      // 놓친 뒤: 빈손으로 제자리 높이로, 발을 다시 벌림
+        if (!a.missFrom) a.missFrom = { y: crane.hubY, po: crane.po.slice() };
+        const k = Math.min(1, a.pt / 0.55);
+        crane.hubY = lerp(a.missFrom.y, 2.72, easeInOut(k));
+        for (let i = 0; i < 3; i++) crane.po[i] = lerp(a.missFrom.po[i], 0.55, easeInOut(k));
         if (k >= 1) {
           anim = null;
           crane.open = 0.55;
@@ -864,23 +1053,12 @@
       }
     }
 
-    // 옮길 때 집게가 진자처럼 살짝 흔들림
+    // 와이어 진자 흔들림 (수평 이동 + 쥔 구슬 무게) — 감쇠 스프링
     const vx = (crane.x - prevX) / Math.max(dt, 1e-3);
-    crane.sway = lerp(crane.sway, -vx * 0.35, Math.min(1, dt * 5));
-
-    // 쥔 구슬: 손 안의 자리로 스프링처럼 따라옴 → 무게로 살짝 처졌다 따라오며 흔들림
-    if (a.held && a.ball) {
-      const hp = heldPosition();
-      const b = a.ball, k = 140, d = 16;
-      b.vx += ((hp[0] - b.x) * k - b.vx * d) * dt;
-      b.vy += ((hp[1] - b.y) * k - b.vy * d - 2.2) * dt;
-      b.vz += ((hp[2] - b.z) * k - b.vz * d) * dt;
-      b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
-      const ox = b.x - hp[0], oy = b.y - hp[1], oz = b.z - hp[2];
-      const off = Math.hypot(ox, oy, oz);
-      if (off > 0.07) { const f = 0.07 / off; b.x = hp[0] + ox * f; b.y = hp[1] + oy * f; b.z = hp[2] + oz * f; }
-      a.capsulePos = [b.x, b.y, b.z];
-    }
+    crane.swayV += (-vx * 0.35 - crane.sway) * 18 * dt;
+    crane.swayV *= Math.exp(-4 * dt);
+    crane.sway += crane.swayV * dt;
+    crane.open = (crane.po[0] + crane.po[1] + crane.po[2]) / 3;
     if (falling) updateFalling(dt);
   }
 
@@ -1230,18 +1408,6 @@
       line3([x0, H, z1], [x0, H * 0.55, z1], 'rgba(160,225,255,0.6)', 1.4);
       line3([x0, H * 0.55, z1], [x1, H * 0.55, z1], '#ff6fc8', 2.4, 'rgba(225,0,152,0.8)', 12);
       line3([x1, H * 0.55, z0], [x1, H * 0.55, z1], '#ff6fc8', 2.4, 'rgba(225,0,152,0.8)', 12);
-      const lp = project([(x0 + x1) / 2, H * 0.27, z1 + 0.01]);
-      if (lp) {
-        ctx.save();
-        ctx.font = `900 ${Math.max(8, lp.s * 0.13)}px "Noto Sans KR", sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = 'rgba(255,255,255,0.85)';
-        ctx.shadowColor = 'rgba(255,214,0,0.9)';
-        ctx.shadowBlur = 10;
-        ctx.fillText('🎁 경품', lp.x, lp.y);
-        ctx.restore();
-      }
     }
   }
 
@@ -1345,13 +1511,15 @@
     const railX = BOX.hx - 0.16;
     const railY = 3.96;
     const zNear = BOX.hz - 0.12;
+    const fullView = ((S.uiSettings || {}).view !== 'machine');
+    const bz = crane.z;
+    if (!fullView) {
 
     // 상단 레일
     line3([-railX, railY, -zNear], [-railX, railY, zNear], 'rgba(180,190,225,0.55)', 3);
     line3([railX, railY, -zNear], [railX, railY, zNear], 'rgba(180,190,225,0.55)', 3);
 
     // 브리지
-    const bz = crane.z;
     line3([-railX, railY, bz], [railX, railY, bz], 'rgba(205,215,245,0.85)', 5, 'rgba(150,200,255,0.35)', 10);
     line3([-railX, railY + 0.06, bz], [railX, railY + 0.06, bz], 'rgba(255,255,255,0.35)', 1.4);
 
@@ -1367,10 +1535,11 @@
       roundRect(tp.x - w, tp.y - h * 0.8, w * 2, h * 1.6, h * 0.5);
       ctx.fill();
     }
+    }   // 크게 보기: 레일·브리지·트롤리 없이 위에서 내려오는 줄만
 
     // 케이블 (코일 스프링 + 강철 와이어 질감)
     const swayX = crane.sway * 0.12;
-    const cableTop = [crane.x, railY - 0.02, bz];
+    const cableTop = fullView ? [crane.x, BOX.top + 2.5, bz] : [crane.x, railY - 0.02, bz];
     const cableBot = [crane.x + swayX, crane.hubY + 0.15, crane.z];
     line3(cableTop, cableBot, 'rgba(90, 105, 145, 0.85)', Math.max(2.2, project(cableTop) ? project(cableTop).s * 0.022 : 3.2));
     line3(cableTop, cableBot, 'rgba(240, 248, 255, 0.9)', Math.max(1.0, project(cableTop) ? project(cableTop).s * 0.009 : 1.4));
@@ -1428,11 +1597,11 @@
     // 집게 발 3개 — 금속 판 2마디 + 유압 피스톤 + 안쪽으로 굽은 갈고리
     const open = crane.open;
     const cxw = crane.x + swayX * 0.4;
-    const angles = [Math.PI * 0.5, Math.PI * 1.1666, Math.PI * 1.8333];
-    const prongs = angles.map((ang) => {
+    const angles = PRONG_ANGLES;
+    const prongs = angles.map((ang, idx) => {
       const ca = Math.cos(ang), sa = Math.sin(ang);
       const K = CLAW_S;
-      const spread = (0.16 + 0.58 * open) * K;
+      const spread = (0.16 + 0.58 * (crane.po ? crane.po[idx] : open)) * K;
       const at = (rad, y) => [cxw + ca * rad, y, crane.z + sa * rad];
       const H0 = crane.hubY;
       return {
@@ -1927,7 +2096,7 @@
     drawDust();
     drawGlassFront();
     drawFrameEdges();
-    drawTopCap();
+    if (!((S.uiSettings || {}).view !== 'machine')) drawTopCap();
     if (!((S.uiSettings || {}).view !== 'machine')) {   // 크게 보기에서는 받침·간판 없이 안쪽만
       drawBase();
       drawMarquee();

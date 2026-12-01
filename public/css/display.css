@@ -797,3 +797,39 @@ body.view-full .qr-panel.pos-bottom-center .qr-hint { display: none; }
 
 /* 남은 경품 줄은 보이지 않게 (기계가 화면을 꽉 채움) */
 .prize-bar { display: none !important; }
+
+/* ---------------- ☰ 햄버거 메뉴 (오른쪽 위 마크 아래) ---------------- */
+.menu-btn {
+  position: absolute; z-index: 8; pointer-events: auto;
+  right: clamp(10px, 1.6vw, 28px);
+  top: calc(clamp(10px, 1.6vh, 26px) + clamp(40px, 7vh, 84px) + 10px);
+  width: 46px; height: 46px; border-radius: 12px; border: none; cursor: pointer;
+  background: #fff; box-shadow: 0 6px 20px rgba(0,0,0,.35);
+  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 5px;
+}
+.menu-btn span { display: block; width: 22px; height: 3px; border-radius: 2px; transition: transform .25s, opacity .25s; }
+.menu-btn span:nth-child(1) { background: #E10098; }
+.menu-btn span:nth-child(2) { background: #FFD600; }
+.menu-btn span:nth-child(3) { background: #00A3FF; }
+.menu-btn.open span:nth-child(1) { transform: translateY(8px) rotate(45deg); }
+.menu-btn.open span:nth-child(2) { opacity: 0; }
+.menu-btn.open span:nth-child(3) { transform: translateY(-8px) rotate(-45deg); }
+.corner-tools {
+  top: calc(clamp(10px, 1.6vh, 26px) + clamp(40px, 7vh, 84px) + 64px) !important;
+  opacity: 1 !important;
+  flex-direction: column; align-items: stretch; gap: 4px !important;
+  padding: 8px; border-radius: 14px; background: rgba(255,255,255,.96);
+  box-shadow: 0 12px 34px rgba(0,0,0,.4); z-index: 8;
+  transform-origin: top right; transform: scale(.9); opacity: 0 !important; pointer-events: none !important;
+  transition: transform .2s, opacity .2s;
+}
+.corner-tools.open { transform: scale(1); opacity: 1 !important; pointer-events: auto !important; }
+.corner-tools .icon-btn {
+  width: auto !important; height: 40px !important; padding: 0 14px; border-radius: 10px;
+  display: flex; align-items: center; gap: 10px; justify-content: flex-start;
+  background: transparent; border: none; color: #222; font-size: 18px;
+}
+.corner-tools .icon-btn:hover { background: #f3eef6; }
+.corner-tools .icon-btn::after {
+  content: attr(title); font: 700 14px "Noto Sans KR", sans-serif; color: #333; white-space: nowrap;
+}

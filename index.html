@@ -8,7 +8,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;900&display=swap" />
-<link rel="stylesheet" href="css/display.css?v=202612012203" />
+<link rel="stylesheet" href="css/display.css?v=202612012221" />
 </head>
 <body>
 <div id="stage">
@@ -66,7 +66,8 @@
       <kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> 이동 <span>·</span> <kbd>SPACE</kbd> 뽑기
     </div>
 
-    <div class="corner-tools">
+    <button id="menuBtn" class="menu-btn" type="button" aria-label="메뉴 열기" aria-expanded="false"><span></span><span></span><span></span></button>
+    <div class="corner-tools" id="cornerMenu">
       <button id="newRoomBtn" class="icon-btn" type="button" title="새 방 코드 만들기" aria-label="새 방 코드 만들기">🔑</button>
       <a href="admin.html" target="_blank" rel="noopener" class="icon-btn" title="관리자 페이지 열기" aria-label="관리자 페이지 열기" style="text-decoration:none">🛠️</a>
       <button id="adminToggleBtn" class="icon-btn" type="button" title="빠른 화면 설정 (문자 크기 · QR 위치)" aria-label="빠른 화면 설정">⚙️</button>
@@ -143,7 +144,17 @@
   </div>
 </div>
 
+<script>
+  // ☰ 햄버거 메뉴: 누르면 관리 버튼 목록이 열리고, 버튼을 누르거나 바깥을 누르면 닫힘
+  document.addEventListener('DOMContentLoaded', function () {
+    var btn = document.getElementById('menuBtn'), menu = document.getElementById('cornerMenu');
+    function setOpen(v) { menu.classList.toggle('open', v); btn.classList.toggle('open', v); btn.setAttribute('aria-expanded', v ? 'true' : 'false'); }
+    btn.addEventListener('click', function (e) { e.stopPropagation(); setOpen(!menu.classList.contains('open')); });
+    menu.addEventListener('click', function () { setTimeout(function () { setOpen(false); }, 120); });
+    document.addEventListener('click', function (e) { if (!menu.contains(e.target) && e.target !== btn) setOpen(false); });
+  });
+</script>
 <script src="vendor/qrcode.js"></script>
-<script src="js/display.js?v=202612012203"></script>
+<script src="js/display.js?v=202612012221"></script>
 </body>
 </html>
