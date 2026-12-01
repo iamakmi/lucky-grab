@@ -788,7 +788,7 @@
   }
 
   /* ----------------------------------------------------------------- crane */
-  const REST_Y = 3.3;   // 집게가 쉬는 높이 (위로 올림, 예전 2.72)
+  const REST_Y = 3.75;  // 집게가 쉬는 높이 (화면 위쪽 끝 가까이)
   const crane = {
     x: 0, z: 0, hubY: REST_Y,
     vx: 0, vz: 0,
@@ -1053,8 +1053,8 @@
     crane.vz += (tvz - crane.vz) * accel;
 
     const prevX = crane.x;
-    crane.x = clamp(crane.x + crane.vx * dt, -(BOX.hx - 0.66), BOX.hx - 0.66);
-    crane.z = clamp(crane.z + crane.vz * dt, -(BOX.hz - 0.3), 1.34);   // 뒤쪽 벽 끝까지 갈 수 있게
+    crane.x = clamp(crane.x + crane.vx * dt, -(BOX.hx - 0.4), BOX.hx - 0.4);
+    crane.z = clamp(crane.z + crane.vz * dt, -(BOX.hz - 0.12), 1.34);   // 맨 뒤 벽까지
     crane.sway = lerp(crane.sway, (crane.x - prevX) * 6, Math.min(1, dt * 8));
     crane.hubY = lerp(crane.hubY, REST_Y + Math.sin(nowSec() * 1.4) * 0.02, Math.min(1, dt * 4));
     crane.open = lerp(crane.open, 0.55, Math.min(1, dt * 6));
@@ -1170,7 +1170,7 @@
         const dur = a.held ? 1.05 : 0.7;
         const k = Math.min(1, a.pt / dur);
         const e = a.held ? (k < 0.35 ? (k * k) / 0.35 * 0.5 : 0.35 * 0.5 + (k - 0.35) / 0.65 * (1 - 0.175) * (1 - Math.pow(1 - (k - 0.35) / 0.65, 2) * 0.35)) : easeInOut(k);
-        crane.hubY = lerp(a.landY, 3.5, clamp(e, 0, 1));
+        crane.hubY = lerp(a.landY, REST_Y, clamp(e, 0, 1));
         if (a.held) {
           // 와이어 흔들림: 구슬이 처지는 만큼 줄이 출렁
           crane.swayV += (a.ball ? (a.ball.x - crane.x) * -6 : 0) * dt + (Math.random() - 0.5) * 0.4 * dt;
@@ -1185,7 +1185,7 @@
         const e = easeInOut(k);
         crane.x = lerp(a.cx, CHUTE_C[0], e);
         crane.z = lerp(a.cz, CHUTE_C[2] - 0.05, e);
-        crane.hubY = 3.5 + Math.sin(k * Math.PI) * 0.03;
+        crane.hubY = REST_Y + Math.sin(k * Math.PI) * 0.03;
         if (a.held) stepHeldBall(a, dt);
         if (!a.held) { next('missHome'); break; }
         if (k >= 1) next('release');
@@ -1193,7 +1193,7 @@
       }
       case 'release': {       // 8) 배출구 위에서 발을 벌림 → 구슬이 중력으로 떨어짐
         const k = Math.min(1, a.pt / 0.5);
-        crane.hubY = lerp(3.5, 3.1, easeInOut(Math.min(1, k * 1.6)));
+        crane.hubY = lerp(REST_Y, REST_Y - 0.4, easeInOut(Math.min(1, k * 1.6)));
         if (k > 0.45) for (let i = 0; i < 3; i++) crane.po[i] = Math.min(1.1, crane.po[i] + 2.2 * dt);
         if (a.held && a.ball) stepHeldBall(a, dt);
         if (a.held && a.ball) {
@@ -1222,7 +1222,7 @@
         const k = Math.min(1, a.pt / 0.7);
         const e = easeInOut(k);
         allPo(lerp(1.1, 0.55, e));
-        crane.hubY = lerp(3.1, REST_Y, e);
+        crane.hubY = lerp(REST_Y - 0.4, REST_Y, e);
         crane.x = lerp(CHUTE_C[0], 0.9, e);
         crane.z = lerp(CHUTE_C[2] - 0.05, 0.25, e);
         if (k >= 1) { anim = null; crane.open = 0.55; return; }
