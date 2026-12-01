@@ -447,7 +447,8 @@
   }
 
   /* ------------------------------------------------------------------ pile */
-  const PILE = { spanX: 4.6, spanZ: 2.9, r: 0.37 };   // 구슬 크게
+  const PILE = { spanX: 4.6, spanZ: 2.9, r: 0.444 };   // 구슬 크기 (0.37에서 20% 키움)
+  const CLAW_S = 1.2;   // 구슬이 커진 만큼 집게도 키움
   let capsules = [];
 
   function pilePrize() {
@@ -464,7 +465,7 @@
 
   function buildPile() {
     capsules = [];
-    const cols = 7, rows = 5;
+    const cols = 6, rows = 4;
     for (let layer = 0; layer < 3; layer++) {
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
@@ -473,7 +474,7 @@
           const e = Math.pow(x / (PILE.spanX / 2 + 0.35), 2) * 0.9 + Math.pow(z / (PILE.spanZ / 2 + 0.35), 2) * 1.0;
           if (e > 1.02) continue;
           // 배출구 자리는 비워 둡니다
-          if (x > CHUTE.x0 - 0.36 && z > CHUTE.z0 - 0.36) continue;
+          if (x > CHUTE.x0 - 0.42 && z > CHUTE.z0 - 0.42) continue;
           // 위로 갈수록 가운데로 모이는 둑 모양
           const skip = layer === 0 ? 0 : layer === 1 ? 0.05 + e * 0.42 : 0.32 + e * 0.55;
           if (Math.random() < skip) continue;
@@ -603,7 +604,7 @@
     homeEnd: 5.6
   };
   const GRIP = 0.5;       // 구슬을 쥐었을 때 집게 벌림 (손가락 끝이 구슬 표면에 닿는 정도)
-  const HOLD_DY = 0.62;   // 쥐었을 때 집게 몸통 아래 구슬 중심까지 거리
+  const HOLD_DY = 0.62 * CLAW_S;   // 쥐었을 때 집게 몸통 아래 구슬 중심까지 거리
 
   // 인형뽑기 집게: 조준한 자리에서 그대로 수직으로 떨어짐 (구슬을 끌어오지 않음)
   // canMiss=true 이면 가운데에 못 들어온 구슬은 미끄러져 놓침
@@ -614,7 +615,7 @@
     for (const c of capsules) {
       if (c.delay > 0 || c.dy > 0) continue;
       const d = Math.hypot(c.x + c.ox - crane.x, c.z + c.oz - crane.z);
-      if (d > 0.75) continue;
+      if (d > 0.9) continue;
       const score = d - c.y * 0.55;
       if (score < best) { best = score; target = c; }
     }
@@ -622,8 +623,8 @@
     // 가운데(집게 발 안)에 들어왔으면 잡힘, 가장자리면 확률, 멀면 놓침
     let success;
     if (!canMiss) success = !!target;
-    else if (off < 0.2) success = Math.random() < 0.93;
-    else if (off < 0.42) success = Math.random() < 1 - (off - 0.2) / 0.22 * 0.85;
+    else if (off < 0.24) success = Math.random() < 0.93;
+    else if (off < 0.5) success = Math.random() < 1 - (off - 0.24) / 0.26 * 0.85;
     else success = false;
     if (!target) success = false;
     // 서버 모드(무조건 당첨)에서 대상이 없으면 가장 가까운 구슬
@@ -643,7 +644,7 @@
       variant: target ? target.variant : 0,
       cx: crane.x, cz: crane.z,
       // 성공: 구슬을 손가락 사이에 감쌀 높이까지 / 실패: 구슬 윗면에 걸려 더 못 내려감
-      grabY: success ? topY + HOLD_DY : (target && off < 0.6 ? topY + 0.95 - off * 0.4 : 0.95),
+      grabY: success ? topY + HOLD_DY : (target && off < 0.72 ? topY + 0.95 * CLAW_S - off * 0.4 : 0.95),
       vy: 0, bounce: 0, impacted: false,
       ball: null,
       startHub: crane.hubY,
@@ -699,7 +700,7 @@
         a.vy -= 9.5 * dt;
         crane.hubY += a.vy * dt;
         crane.open = 1.15;
-        pushPile(crane.x, crane.z, crane.hubY - 0.95, crane.open, dt, a.success ? a.target : null);
+        pushPile(crane.x, crane.z, crane.hubY - 0.95 * CLAW_S, crane.open, dt, a.success ? a.target : null);
         if (crane.hubY <= a.grabY) {
           crane.hubY = a.grabY;
           a.impactV = Math.min(3, -a.vy);
@@ -1300,7 +1301,7 @@
     // 집게 본체 (실사 크롬 실린더 + 네온 파워 링 + 하단 황동 피벗 캡)
     const hp = project([crane.x + swayX * 0.4, crane.hubY, crane.z]);
     if (hp) {
-      const r = 0.23 * hp.s;
+      const r = 0.23 * CLAW_S * hp.s;
       const g = ctx.createLinearGradient(hp.x - r, hp.y, hp.x + r, hp.y);
       g.addColorStop(0, '#4a5578');
       g.addColorStop(0.22, '#f8fbff');
@@ -1353,17 +1354,18 @@
     const angles = [Math.PI * 0.5, Math.PI * 1.1666, Math.PI * 1.8333];
     const prongs = angles.map((ang) => {
       const ca = Math.cos(ang), sa = Math.sin(ang);
-      const spread = 0.16 + 0.58 * open;
+      const K = CLAW_S;
+      const spread = (0.16 + 0.58 * open) * K;
       const at = (rad, y) => [cxw + ca * rad, y, crane.z + sa * rad];
       const H0 = crane.hubY;
       return {
         ang,
-        b: at(0.16, H0 - 0.06),                 // 어깨 관절
-        m: at(spread, H0 - 0.42),               // 팔꿈치 관절
-        t: at(spread * 0.62, H0 - 0.86),        // 손가락 끝
-        h: at(spread * 0.62 - 0.13, H0 - 0.95), // 안쪽 갈고리
-        pist: at(0.05, H0 - 0.02),              // 피스톤 시작(가운데)
-        pmid: at(spread * 0.55 + 0.08, H0 - 0.25)
+        b: at(0.16 * K, H0 - 0.06 * K),                 // 어깨 관절
+        m: at(spread, H0 - 0.42 * K),                   // 팔꿈치 관절
+        t: at(spread * 0.62, H0 - 0.86 * K),            // 손가락 끝
+        h: at(spread * 0.62 - 0.13 * K, H0 - 0.95 * K), // 안쪽 갈고리
+        pist: at(0.05 * K, H0 - 0.02 * K),              // 피스톤 시작(가운데)
+        pmid: at(spread * 0.55 + 0.08 * K, H0 - 0.25 * K)
       };
     });
     prongs.sort((a, b) => {
