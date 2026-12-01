@@ -864,3 +864,15 @@ body.view-full .qr-panel.pos-bottom-center .qr-hint { display: none; }
 }
 .full-btn:hover { opacity: 1; }
 .ddd-mark { pointer-events: auto !important; cursor: pointer; }
+
+/* 오른쪽 아래 투명한 설정 버튼 → 관리자 페이지 */
+.settings-btn {
+  position: absolute; z-index: 9; pointer-events: auto;
+  right: clamp(8px, 1.2vw, 20px); bottom: clamp(8px, 1.4vh, 20px);
+  width: 42px; height: 42px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px; text-decoration: none;
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+  opacity: 0.28; transition: opacity .2s, background .2s;
+}
+.settings-btn:hover, .settings-btn:focus-visible { opacity: 1; background: rgba(255,255,255,0.85); }
