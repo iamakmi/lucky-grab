@@ -91,7 +91,7 @@
     config: null,
     lastPrize: null,
     qrExpanded: true,
-    padVisible: true,
+    padVisible: false,   // 조작은 QR(휴대폰)로 — 🎮 버튼으로 켤 수 있음
     uiSettings: loadLocalUiSettings()
   };
 
@@ -237,139 +237,94 @@
   const CHUTE = { x0: 1.72, x1: 2.72, z0: 0.70, z1: 1.78 };
   const CHUTE_C = [(CHUTE.x0 + CHUTE.x1) / 2, 0.02, (CHUTE.z0 + CHUTE.z1) / 2];
 
+  /* 똑똑똑 브랜드 3색 (분홍 · 노랑 · 하늘) — 구슬 색 */
+  const BRAND = ['#E10098', '#FFD600', '#00A3FF'];
+  const brandColor = () => BRAND[Math.floor(Math.random() * BRAND.length)];
+  // 간판에 넣을 똑똑똑 마크 (3칸 로고)
+  const markImg = new Image();
+  markImg.src = 'images/ddd_logo_boxes.png';
+
   /* --------------------------------------------------------------- sprites */
   const spriteCache = new Map();
-  function capsuleSprite(prize) {
-    const key = prize.id + '|' + prize.color + '|' + (prize.emoji || '');
+  // 불투명 유광 구슬 — 색만 받아서 그립니다 (안에 경품이 보이지 않아 뽑을 때까지 비밀!)
+  function capsuleSprite(color, emoji) {
+    const col = color || BRAND[0];
+    const key = col + '|' + (emoji || '');
     if (spriteCache.has(key)) return spriteCache.get(key);
     const SZ = 220;
     const c = document.createElement('canvas');
     c.width = c.height = SZ;
     const g = c.getContext('2d');
-    const cx = SZ / 2, cy = SZ / 2, R = SZ / 2 - 9;
-    const col = prize.color || '#9aa7ff';
+    const cx = SZ / 2, cy = SZ / 2, R = SZ / 2 - 6;
 
-    // 1) 전체 구 형태 클리핑
+    // 1) 몸통 — 빛이 왼쪽 위에서 오는 입체 구
+    const body = g.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.05, cx, cy, R);
+    body.addColorStop(0, mixHex(col, '#ffffff', 0.55));
+    body.addColorStop(0.35, mixHex(col, '#ffffff', 0.12));
+    body.addColorStop(0.72, col);
+    body.addColorStop(1, mixHex(col, '#1a0820', 0.55));
+    g.fillStyle = body;
+    g.beginPath();
+    g.arc(cx, cy, R, 0, TAU);
+    g.fill();
+
     g.save();
     g.beginPath();
     g.arc(cx, cy, R, 0, TAU);
     g.clip();
 
-    // 2) 아래쪽 반구 (불투명 유광 컬러 플라스틱 + 입체 음영)
-    const botGrad = g.createRadialGradient(cx - R * 0.28, cy + R * 0.18, R * 0.05, cx, cy + R * 0.1, R * 1.05);
-    botGrad.addColorStop(0, mixHex(col, '#ffffff', 0.45));
-    botGrad.addColorStop(0.45, col);
-    botGrad.addColorStop(0.82, mixHex(col, '#05020e', 0.48));
-    botGrad.addColorStop(1, mixHex(col, '#020108', 0.72));
-    g.fillStyle = botGrad;
-    g.fillRect(0, cy - R * 0.12, SZ, R * 1.25);
-
-    // 3) 위쪽 반구 (투명 아크릴 돔 내부 배경 — 은은한 컬러 틴트)
-    const topGrad = g.createRadialGradient(cx - R * 0.3, cy - R * 0.35, R * 0.04, cx, cy, R * 1.02);
-    topGrad.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
-    topGrad.addColorStop(0.45, rgba(col, 0.26));
-    topGrad.addColorStop(0.85, rgba(mixHex(col, '#08041a', 0.45), 0.55));
-    topGrad.addColorStop(1, rgba(mixHex(col, '#050210', 0.75), 0.85));
-    g.fillStyle = topGrad;
-    g.fillRect(0, 0, SZ, cy + R * 0.18);
-
-    // 4) 투명 돔 안에 들어있는 경품 피규어/이모지 + 황금빛 홀로그램 받침
-    g.save();
-    const innerPadGrad = g.createRadialGradient(cx, cy + R * 0.04, 2, cx, cy + R * 0.04, R * 0.72);
-    innerPadGrad.addColorStop(0, mixHex(col, '#ffffff', 0.65));
-    innerPadGrad.addColorStop(0.7, col);
-    innerPadGrad.addColorStop(1, mixHex(col, '#0a051c', 0.55));
-    g.fillStyle = innerPadGrad;
-    g.beginPath();
-    g.ellipse(cx, cy + R * 0.04, R * 0.88, R * 0.24, 0, 0, TAU);
-    g.fill();
-
-    // 캡슐 내부 경품 아이콘
-    const em = prize.emoji || '🎁';
-    g.font = `${Math.round(R * 0.74)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.shadowColor = 'rgba(0, 0, 0, 0.45)';
-    g.shadowBlur = R * 0.14;
-    g.shadowOffsetY = R * 0.05;
-    g.fillText(em, cx, cy - R * 0.18);
-    g.restore();
-
-    // 5) 위·아래 결합 플라스틱 메탈릭 링 (이음선)
-    g.beginPath();
-    g.ellipse(cx, cy + R * 0.04, R * 0.99, R * 0.25, 0, 0, Math.PI);
-    g.lineWidth = R * 0.095;
-    g.strokeStyle = mixHex(col, '#ffffff', 0.38);
-    g.stroke();
-
-    g.beginPath();
-    g.ellipse(cx, cy + R * 0.055, R * 0.99, R * 0.25, 0, 0, Math.PI);
-    g.lineWidth = R * 0.045;
-    g.strokeStyle = 'rgba(0, 0, 0, 0.38)';
-    g.stroke();
-
-    g.beginPath();
-    g.ellipse(cx, cy + R * 0.025, R * 0.99, R * 0.25, 0, 0, Math.PI);
-    g.lineWidth = R * 0.032;
-    g.strokeStyle = 'rgba(255, 255, 255, 0.78)';
-    g.stroke();
-
-    // 6) 구 전체의 아크릴 굴절 & 앰비언트 오클루전(가장자리 깊이감)
-    const rimShade = g.createRadialGradient(cx, cy, R * 0.68, cx, cy, R);
-    rimShade.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    rimShade.addColorStop(0.76, 'rgba(0, 0, 0, 0.12)');
-    rimShade.addColorStop(1, 'rgba(4, 2, 14, 0.58)');
-    g.fillStyle = rimShade;
-    g.beginPath();
-    g.arc(cx, cy, R, 0, TAU);
-    g.fill();
-
-    // 7) 스튜디오 소프트박스 반사 하이라이트 (왼쪽 위 곡면 광택)
-    g.save();
-    g.translate(cx - R * 0.34, cy - R * 0.38);
-    g.rotate(-0.58);
-    const spec1 = g.createRadialGradient(0, 0, 1, 0, 0, R * 0.44);
-    spec1.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
-    spec1.addColorStop(0.45, 'rgba(255, 255, 255, 0.42)');
-    spec1.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    g.fillStyle = spec1;
-    g.beginPath();
-    g.ellipse(0, 0, R * 0.42, R * 0.22, 0, 0, TAU);
-    g.fill();
-
-    // 선명한 창문 반사 포인트
-    g.fillStyle = 'rgba(255, 255, 255, 0.92)';
-    g.beginPath();
-    g.ellipse(-R * 0.06, -R * 0.04, R * 0.16, R * 0.075, 0.1, 0, TAU);
-    g.fill();
-    g.restore();
-
-    // 오른쪽 아래 반사광 (바닥 네온 반사)
-    const bounce = g.createRadialGradient(cx + R * 0.38, cy + R * 0.48, 2, cx + R * 0.38, cy + R * 0.48, R * 0.55);
-    bounce.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
-    bounce.addColorStop(0.5, rgba(mixHex(col, '#70f5ff', 0.5), 0.22));
-    bounce.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    // 2) 아래쪽 반사광 (바닥빛이 비침)
+    const bounce = g.createRadialGradient(cx + R * 0.2, cy + R * 0.75, 2, cx + R * 0.2, cy + R * 0.75, R * 0.7);
+    bounce.addColorStop(0, 'rgba(255,255,255,0.32)');
+    bounce.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = bounce;
+    g.fillRect(0, 0, SZ, SZ);
+
+    // 3) 가장자리 깊이감
+    const rim = g.createRadialGradient(cx, cy, R * 0.7, cx, cy, R);
+    rim.addColorStop(0, 'rgba(0,0,0,0)');
+    rim.addColorStop(1, 'rgba(10,2,20,0.35)');
+    g.fillStyle = rim;
+    g.fillRect(0, 0, SZ, SZ);
+
+    // 4) 경품 그림을 크게 (구슬 앞면에 새긴 느낌)
+    if (emoji) {
+      g.save();
+      g.font = `${Math.round(R * 1.05)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.shadowColor = 'rgba(0,0,0,0.35)';
+      g.shadowBlur = R * 0.1;
+      g.shadowOffsetY = R * 0.04;
+      g.fillText(emoji, cx + R * 0.04, cy + R * 0.1);
+      g.restore();
+    }
+
+    // 5) 큰 광택 + 작은 창문 반사점
+    g.save();
+    g.translate(cx - R * 0.36, cy - R * 0.42);
+    g.rotate(-0.6);
+    const spec = g.createRadialGradient(0, 0, 1, 0, 0, R * 0.42);
+    spec.addColorStop(0, 'rgba(255,255,255,0.95)');
+    spec.addColorStop(0.5, 'rgba(255,255,255,0.35)');
+    spec.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = spec;
     g.beginPath();
-    g.arc(cx + R * 0.38, cy + R * 0.48, R * 0.55, 0, TAU);
+    g.ellipse(0, 0, R * 0.42, R * 0.24, 0, 0, TAU);
     g.fill();
-
     g.restore();
-
-    // 8) 외곽 프레넬(Fresnel) 유리 테두리 빛
+    g.fillStyle = 'rgba(255,255,255,0.95)';
     g.beginPath();
-    g.arc(cx, cy, R - 1, Math.PI * 0.85, Math.PI * 1.78);
-    g.strokeStyle = 'rgba(255, 255, 255, 0.72)';
-    g.lineWidth = R * 0.042;
-    g.lineCap = 'round';
-    g.stroke();
+    g.ellipse(cx - R * 0.42, cy - R * 0.46, R * 0.12, R * 0.07, -0.6, 0, TAU);
+    g.fill();
+    g.restore();
 
     spriteCache.set(key, c);
     return c;
   }
 
   /* ------------------------------------------------------------------ pile */
-  const PILE = { spanX: 4.7, spanZ: 3.0, r: 0.285 };
+  const PILE = { spanX: 4.6, spanZ: 2.9, r: 0.37 };   // 구슬 크게
   let capsules = [];
 
   function pilePrize() {
@@ -386,7 +341,7 @@
 
   function buildPile() {
     capsules = [];
-    const cols = 9, rows = 6;
+    const cols = 7, rows = 5;
     for (let layer = 0; layer < 3; layer++) {
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
@@ -395,7 +350,7 @@
           const e = Math.pow(x / (PILE.spanX / 2 + 0.35), 2) * 0.9 + Math.pow(z / (PILE.spanZ / 2 + 0.35), 2) * 1.0;
           if (e > 1.02) continue;
           // 배출구 자리는 비워 둡니다
-          if (x > CHUTE.x0 - 0.28 && z > CHUTE.z0 - 0.28) continue;
+          if (x > CHUTE.x0 - 0.36 && z > CHUTE.z0 - 0.36) continue;
           // 위로 갈수록 가운데로 모이는 둑 모양
           const skip = layer === 0 ? 0 : layer === 1 ? 0.05 + e * 0.42 : 0.32 + e * 0.55;
           if (Math.random() < skip) continue;
@@ -406,15 +361,53 @@
             vx: 0, vy: 0, vz: 0,
             r: PILE.r * rand(0.93, 1.05),
             prize: pilePrize(),
-            phase: Math.random() * TAU
+            color: brandColor(),
+            phase: Math.random() * TAU,
+            // 쏟아지기: 위에서 떨어져 통통 튀며 자리 잡기
+            dy: 0, dvy: 0, delay: 0
           });
         }
       }
     }
   }
 
+  // 처음(또는 재고 채울 때) 구슬이 위에서 우르르 쏟아지게
+  function pourPile() {
+    // 아래층부터, 가운데 위에서 쏟아지는 느낌으로 순서 정하기
+    const order = capsules.slice().sort((a, b) => a.y - b.y);
+    order.forEach((c, i) => {
+      c.dy = 3.4 + Math.random() * 1.6;          // 기계 천장 근처에서 시작
+      c.dvy = -Math.random() * 1.5;
+      c.delay = i * 0.022 + Math.random() * 0.12; // 차례로 와르르
+      c.bounces = 0;
+      c.ox = rand(-1.4, 1.4) * 0.35;              // 살짝 흩어졌다가 제자리로
+      c.oz = rand(-1, 1) * 0.25;
+    });
+    pourSoundT = 0;
+  }
+  let pourSoundT = 0;
+
   function updatePile(dt) {
+    pourSoundT -= dt;
     for (const c of capsules) {
+      if (c.delay > 0) { c.delay -= dt; continue; }
+      if (c.dy > 0 || c.dvy !== 0) {
+        c.dvy -= 14 * dt;
+        c.dy += c.dvy * dt;
+        if (c.dy <= 0) {
+          c.dy = 0;
+          if (c.dvy < -1.2 && c.bounces < 3) {
+            c.dvy = -c.dvy * 0.38;   // 통통 튀기
+            c.bounces++;
+            if (pourSoundT <= 0) { Sound.clack(); pourSoundT = 0.05; }
+          } else {
+            c.dvy = 0;
+          }
+        }
+      }
+    }
+    for (const c of capsules) {
+      if (c.delay > 0) continue;
       if (c.vx || c.vy || c.vz || c.ox || c.oy || c.oz) {
         const k = 120, d = 11;
         c.vx += (-c.ox * k - c.vx * d) * dt;
@@ -427,6 +420,24 @@
         if (Math.abs(c.oy) < 0.0005 && Math.abs(c.vy) < 0.0005) { c.oy = 0; c.vy = 0; }
         if (Math.abs(c.oz) < 0.0005 && Math.abs(c.vz) < 0.0005) { c.oz = 0; c.vz = 0; }
       }
+    }
+  }
+
+  // 집게 발이 구슬 사이로 파고들면 주변 구슬이 바깥으로 밀리고 들썩임
+  function pushPile(cx, cz, clawBottom, openness, dt, skip) {
+    const reach = 0.55 + 0.75 * openness;
+    for (const c of capsules) {
+      if (c === skip || c.delay > 0) continue;
+      const dx = c.x + c.ox - cx, dz = c.z + c.oz - cz;
+      const d = Math.hypot(dx, dz) || 0.001;
+      if (d > reach) continue;
+      const depth = c.y + c.r + 0.1 - clawBottom;
+      if (depth <= 0) continue;
+      const f = (1 - d / reach) * Math.min(1, depth / 0.5);
+      c.vx += (dx / d) * f * 70 * dt + (Math.random() - 0.5) * f * 8 * dt;
+      c.vz += (dz / d) * f * 70 * dt + (Math.random() - 0.5) * f * 8 * dt;
+      c.vy += f * 32 * dt;
+      if (f > 0.35 && Math.random() < 0.04) Sound.clack();
     }
   }
 
@@ -471,6 +482,7 @@
     // 집게 아래에서 해당 경품 캡슐 찾기 (없으면 가장 가까운 캡슐)
     let target = null, best = Infinity;
     for (const c of capsules) {
+      if (c.delay > 0 || c.dy > 0) continue;
       if (c.prize && c.prize.id === prize.id) {
         const d = Math.hypot(c.x - crane.x, c.z - crane.z);
         if (d < best) { best = d; target = c; }
@@ -487,9 +499,10 @@
       prize,
       playerLabel,
       target,
+      color: target ? target.color : brandColor(),
       cx: target ? target.x : crane.x,
       cz: target ? target.z : crane.z,
-      grabY: target ? target.y + 0.52 : 0.82,
+      grabY: target ? target.y + 0.72 : 1.0,
       startX: crane.x,
       startZ: crane.z,
       startHub: crane.hubY,
@@ -547,11 +560,12 @@
       crane.x = lerp(lerp(a.startX, a.cx, 0.55), a.cx, easeInOut(k));
       crane.z = lerp(lerp(a.startZ, a.cz, 0.55), a.cz, easeInOut(k));
       crane.hubY = lerp(2.95, a.grabY, easeInOut(k));
-      if (Math.random() < 0.35) nudgePile(a.cx, a.cz, 0.06);
+      pushPile(crane.x, crane.z, crane.hubY - 0.95, crane.open, dt, a.target);
     } else if (t < T.closeEnd) {
       const k = (t - T.closeEnd === 0) ? 1 : (t - T.descendEnd) / (T.closeEnd - T.descendEnd);
       crane.hubY = a.grabY;
       crane.open = lerp(1.12, 0.20, easeInOut(k));
+      pushPile(crane.x, crane.z, crane.hubY - 0.95, crane.open, dt * 0.6, a.target);
       if (k > 0.86 && !a.held) {
         a.held = true;
         if (a.target) {
@@ -564,6 +578,7 @@
       const k = (t - T.closeEnd) / (T.liftEnd - T.closeEnd);
       crane.open = 0.20;
       crane.hubY = lerp(a.grabY, 3.50, easeInOut(k));
+      if (k < 0.35) nudgePile(a.cx, a.cz, 0.25);   // 들어 올릴 때 주변이 출렁
     } else if (t < T.travelEnd) {
       const k = (t - T.liftEnd) / (T.travelEnd - T.liftEnd);
       const e = easeInOut(k);
@@ -580,7 +595,7 @@
         const cp = heldPosition();
         falling = {
           x: cp[0], y: cp[1], z: cp[2],
-          vy: 0, prize: a.prize, life: 1
+          vy: 0, prize: a.prize, color: a.color, life: 1
         };
         a.capsulePos = null;
         a.held = false;
@@ -620,8 +635,8 @@
   }
 
   function heldPosition() {
-    const cy = crane.hubY - 0.60;
-    return [crane.x, Math.max(0.42, cy), crane.z];
+    const cy = crane.hubY - 0.74;
+    return [crane.x, Math.max(0.5, cy), crane.z];
   }
 
   function updateFalling(dt) {
@@ -852,10 +867,10 @@
 
     // 2) 네 모서리 내부 수직 LED 네온 튜브 (실제 인형뽑기 기계의 화려한 코너 조명)
     const ledCorners = [
-      [-hx + 0.07, -hz + 0.07, '#45e9ff', 'rgba(69,233,255,0.75)'],
-      [ hx - 0.07, -hz + 0.07, '#45e9ff', 'rgba(69,233,255,0.75)'],
-      [-hx + 0.07,  hz - 0.07, '#ff5fb2', 'rgba(255,79,168,0.75)'],
-      [ hx - 0.07,  hz - 0.07, '#ff5fb2', 'rgba(255,79,168,0.75)']
+      [-hx + 0.07, -hz + 0.07, '#00A3FF', 'rgba(0,163,255,0.75)'],
+      [ hx - 0.07, -hz + 0.07, '#00A3FF', 'rgba(0,163,255,0.75)'],
+      [-hx + 0.07,  hz - 0.07, '#E10098', 'rgba(225,0,152,0.75)'],
+      [ hx - 0.07,  hz - 0.07, '#E10098', 'rgba(225,0,152,0.75)']
     ];
     for (const [lx, lz, lcol, lglow] of ledCorners) {
       line3([lx, 0.06, lz], [lx, top - 0.08, lz], lcol, 3.2, lglow, 18);
@@ -960,7 +975,8 @@
   function drawCapsules() {
     const list = [];
     for (const c of capsules) {
-      const p = project([c.x + c.ox, c.y + c.oy, c.z + c.oz]);
+      if (c.delay > 0) continue; // 아직 쏟아지기 전
+      const p = project([c.x + c.ox, c.y + c.oy + (c.dy || 0), c.z + c.oz]);
       if (!p) continue;
       list.push({ c, p });
     }
@@ -969,7 +985,7 @@
     for (const { c, p } of list) {
       const R = c.r * p.s;
       if (R < 0.7) continue;
-      const spr = capsuleSprite(c.prize);
+      const spr = capsuleSprite(c.color, c.prize && c.prize.emoji);
       // 접지 그림자
       ctx.save();
       ctx.globalAlpha = 0.30;
@@ -988,11 +1004,11 @@
     }
   }
 
-  function drawHeldCapsule(pos, prize, scale) {
+  function drawHeldCapsule(pos, color, scale, prize) {
     const p = project(pos);
     if (!p) return;
-    const R = 0.285 * p.s * (scale || 1);
-    const spr = capsuleSprite(prize);
+    const R = PILE.r * p.s * (scale || 1);
+    const spr = capsuleSprite(color, prize && prize.emoji);
     ctx.drawImage(spr, p.x - R, p.y - R, R * 2, R * 2);
   }
 
@@ -1105,77 +1121,115 @@
       ctx.restore();
     }
 
-    // 집게 발 3개 (입체 메탈 관절 + 리벳 볼트 + 고무 그립 패드)
+    // 집게 발 3개 — 금속 판 2마디 + 유압 피스톤 + 안쪽으로 굽은 갈고리
     const open = crane.open;
+    const cxw = crane.x + swayX * 0.4;
     const angles = [Math.PI * 0.5, Math.PI * 1.1666, Math.PI * 1.8333];
     const prongs = angles.map((ang) => {
-      const spread = 0.12 + 0.46 * open;
-      const bx = crane.x + Math.cos(ang) * 0.10;
-      const bz2 = crane.z + Math.sin(ang) * 0.10;
-      const by = crane.hubY - 0.02;
-      const mx = crane.x + Math.cos(ang) * spread * 0.84;
-      const mz = crane.z + Math.sin(ang) * spread * 0.84;
-      const my = crane.hubY - 0.33;
-      const tx = crane.x + Math.cos(ang) * spread * 0.58;
-      const tz = crane.z + Math.sin(ang) * spread * 0.58;
-      const ty = crane.hubY - 0.74;
-      return { ang, b: [bx, by, bz2], m: [mx, my, mz], t: [tx, ty, tz] };
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const spread = 0.16 + 0.58 * open;
+      const at = (rad, y) => [cxw + ca * rad, y, crane.z + sa * rad];
+      const H0 = crane.hubY;
+      return {
+        ang,
+        b: at(0.16, H0 - 0.06),                 // 어깨 관절
+        m: at(spread, H0 - 0.42),               // 팔꿈치 관절
+        t: at(spread * 0.62, H0 - 0.86),        // 손가락 끝
+        h: at(spread * 0.62 - 0.13, H0 - 0.95), // 안쪽 갈고리
+        pist: at(0.05, H0 - 0.02),              // 피스톤 시작(가운데)
+        pmid: at(spread * 0.55 + 0.08, H0 - 0.25)
+      };
     });
     prongs.sort((a, b) => {
-      const za = project(a.b), zb = project(b.b);
+      const za = project(a.m), zb = project(b.m);
       return (zb ? zb.z : 0) - (za ? za.z : 0);
     });
 
+    // 화면에서 두께 있는 금속 판(사다리꼴) 그리기
+    function plate(p1, p2, w1, w2, c1, c2) {
+      const dx = p2.x - p1.x, dy = p2.y - p1.y;
+      const L = Math.hypot(dx, dy) || 1;
+      const nx = -dy / L, ny = dx / L;
+      const g = ctx.createLinearGradient(p1.x + nx * w1, p1.y + ny * w1, p1.x - nx * w1, p1.y - ny * w1);
+      g.addColorStop(0, c1);
+      g.addColorStop(0.45, '#ffffff');
+      g.addColorStop(1, c2);
+      ctx.beginPath();
+      ctx.moveTo(p1.x + nx * w1, p1.y + ny * w1);
+      ctx.lineTo(p2.x + nx * w2, p2.y + ny * w2);
+      ctx.lineTo(p2.x - nx * w2, p2.y - ny * w2);
+      ctx.lineTo(p1.x - nx * w1, p1.y - ny * w1);
+      ctx.closePath();
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.lineWidth = Math.max(1, w1 * 0.18);
+      ctx.strokeStyle = '#1d2236';
+      ctx.stroke();
+      // 가운데 홈 줄 (기계 판 느낌)
+      ctx.beginPath();
+      ctx.moveTo(p1.x + dx * 0.12, p1.y + dy * 0.12);
+      ctx.lineTo(p1.x + dx * 0.88, p1.y + dy * 0.88);
+      ctx.lineWidth = Math.max(0.8, w1 * 0.14);
+      ctx.strokeStyle = 'rgba(30,36,60,0.55)';
+      ctx.stroke();
+    }
+    function bolt(p, r) {
+      const g = ctx.createRadialGradient(p.x - r * 0.3, p.y - r * 0.3, 0, p.x, p.y, r);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.6, '#9aa6c8');
+      g.addColorStop(1, '#3a4260');
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, TAU);
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.lineWidth = Math.max(1, r * 0.25);
+      ctx.strokeStyle = '#1d2236';
+      ctx.stroke();
+      // 십자 나사홈
+      ctx.beginPath();
+      ctx.moveTo(p.x - r * 0.45, p.y); ctx.lineTo(p.x + r * 0.45, p.y);
+      ctx.moveTo(p.x, p.y - r * 0.45); ctx.lineTo(p.x, p.y + r * 0.45);
+      ctx.lineWidth = Math.max(0.6, r * 0.18);
+      ctx.strokeStyle = 'rgba(30,36,60,0.7)';
+      ctx.stroke();
+    }
+
     for (const pr of prongs) {
-      const pb = project(pr.b), pm = project(pr.m), pt = project(pr.t);
-      if (!pb || !pm || !pt) continue;
-      const lw = Math.max(3.0, pb.s * 0.064);
+      const pb = project(pr.b), pm = project(pr.m), pt = project(pr.t), ph = project(pr.h);
+      const ps = project(pr.pist), pq = project(pr.pmid);
+      if (!pb || !pm || !pt || !ph) continue;
+      const w = Math.max(2.4, pb.s * 0.05);
 
-      // 바깥쪽 어두운 크롬 외곽선 (두께감)
-      ctx.beginPath();
-      ctx.moveTo(pb.x, pb.y);
-      ctx.quadraticCurveTo(pm.x, pm.y, pt.x, pt.y);
-      ctx.strokeStyle = '#252b40';
-      ctx.lineWidth = lw * 1.28;
-      ctx.lineCap = 'round';
-      ctx.stroke();
-
-      // 메인 크롬 바디
-      const grad = ctx.createLinearGradient(pb.x, pb.y, pt.x, pt.y);
-      grad.addColorStop(0, '#ffffff');
-      grad.addColorStop(0.35, '#c5d1f0');
-      grad.addColorStop(0.7, '#6e7b9e');
-      grad.addColorStop(1, '#dfe8ff');
-      ctx.beginPath();
-      ctx.moveTo(pb.x, pb.y);
-      ctx.quadraticCurveTo(pm.x, pm.y, pt.x, pt.y);
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = lw * 0.92;
-      ctx.lineCap = 'round';
-      ctx.shadowColor = 'rgba(160, 200, 255, 0.35)';
-      ctx.shadowBlur = 8;
-      ctx.stroke();
-      ctx.shadowBlur = 0;
-
-      // 관절 볼트(리벳) 디테일
-      for (const jt of [pb, pm]) {
-        ctx.beginPath();
-        ctx.arc(jt.x, jt.y, lw * 0.48, 0, TAU);
-        ctx.fillStyle = '#e8efff';
-        ctx.fill();
-        ctx.lineWidth = Math.max(1, lw * 0.16);
-        ctx.strokeStyle = '#39415e';
-        ctx.stroke();
+      // 유압 피스톤 (가운데 → 위팔 가운데): 굵은 실린더 + 가는 은색 막대
+      if (ps && pq) {
+        const mx = lerp(ps.x, pq.x, 0.55), my = lerp(ps.y, pq.y, 0.55);
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(ps.x, ps.y); ctx.lineTo(mx, my);
+        ctx.lineWidth = w * 0.9; ctx.strokeStyle = '#2b3150'; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ps.x, ps.y); ctx.lineTo(mx, my);
+        ctx.lineWidth = w * 0.5; ctx.strokeStyle = '#E10098'; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(pq.x, pq.y);
+        ctx.lineWidth = w * 0.32; ctx.strokeStyle = '#e9eeff'; ctx.stroke();
       }
 
-      // 집게 끝 핑크/레드 실리콘 그립 팁
+      // 위팔 판 (두꺼움) → 아래 손가락 판 (가늘어짐) → 갈고리
+      plate(pb, pm, w * 0.95, w * 0.8, '#5a6488', '#2c334f');
+      plate(pm, pt, w * 0.8, w * 0.55, '#6a75a0', '#2c334f');
+      plate(pt, ph, w * 0.55, w * 0.32, '#6a75a0', '#2c334f');
+
+      // 갈고리 끝 고무 패드 (똑똑똑 노랑)
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, lw * 0.58, 0, TAU);
-      ctx.fillStyle = '#ff4fa8';
+      ctx.arc(ph.x, ph.y, w * 0.42, 0, TAU);
+      ctx.fillStyle = '#FFD600';
       ctx.fill();
-      ctx.lineWidth = Math.max(1, lw * 0.15);
-      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1, w * 0.14);
+      ctx.strokeStyle = '#1d2236';
       ctx.stroke();
+
+      // 관절 볼트
+      bolt(pb, w * 0.55);
+      bolt(pm, w * 0.6);
+      bolt(pt, w * 0.42);
     }
   }
 
@@ -1429,10 +1483,10 @@
 
     // 앞면
     const grd = ctx.createLinearGradient(0, project([0, y1, z]).y, 0, project([0, y0, z]).y);
-    grd.addColorStop(0, '#2a1a5c');
-    grd.addColorStop(0.55, '#1a1038');
-    grd.addColorStop(1, '#120a26');
-    poly3([[-x, y0, z], [x, y0, z], [x, y1, z], [-x, y1, z]], grd, 'rgba(255,120,220,0.55)', 2);
+    grd.addColorStop(0, '#1f2a6b');
+    grd.addColorStop(0.55, '#16205a');
+    grd.addColorStop(1, '#0e1640');
+    poly3([[-x, y0, z], [x, y0, z], [x, y1, z], [-x, y1, z]], grd, 'rgba(225,0,152,0.8)', 2.4);
 
     const pBL = project([-x, y0, z]);
     const pBR = project([x, y0, z]);
@@ -1469,36 +1523,50 @@
       }
     }
 
-    // 타이틀 텍스트
+    // 똑똑똑 마크 + 타이틀 텍스트
     ctx.save();
-    ctx.translate(cx, cy);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    let fontSize = Math.max(12, panelH * 0.44);
-    ctx.font = `900 ${fontSize}px system-ui, "Segoe UI", "Malgun Gothic", sans-serif`;
-    let mw = ctx.measureText('LUCKY GRAB').width;
-    const targetW = panelW * 0.84;
-    if (mw > targetW) {
-      fontSize *= targetW / mw;
-      ctx.font = `900 ${fontSize}px system-ui, "Segoe UI", "Malgun Gothic", sans-serif`;
-      mw = ctx.measureText('LUCKY GRAB').width;
+    const markH = panelH * 0.72;
+    const markW = markImg.complete && markImg.naturalWidth ? markH * (markImg.naturalWidth / markImg.naturalHeight) : 0;
+    const gap = panelH * 0.22;
+    let fontSize = Math.max(12, panelH * 0.42);
+    const FONT = '"Noto Sans KR", system-ui, "Malgun Gothic", sans-serif';
+    ctx.font = `900 ${fontSize}px ${FONT}`;
+    let tw = ctx.measureText('럭키 그랩').width;
+    const maxW = panelW * 0.9;
+    let total = markW + gap + tw;
+    let sc = total > maxW ? maxW / total : 1;
+    fontSize *= sc;
+    const mW = markW * sc, mH = markH * sc, gp = gap * sc;
+    ctx.font = `900 ${fontSize}px ${FONT}`;
+    tw = ctx.measureText('럭키 그랩').width;
+    total = mW + gp + tw;
+    const left = cx - total / 2;
+    if (mW) {
+      // 흰 테두리 카드 위에 마크
+      const pad = mH * 0.06;
+      ctx.shadowColor = 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = panelH * 0.1;
+      ctx.fillStyle = '#ffffff';
+      roundRect(left - pad, cy - mH / 2 - pad, mW + pad * 2, mH + pad * 2, pad * 1.6);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.drawImage(markImg, left, cy - mH / 2, mW, mH);
     }
-    const tg = ctx.createLinearGradient(0, -fontSize * 0.6, 0, fontSize * 0.6);
-    tg.addColorStop(0, '#ffffff');
-    tg.addColorStop(0.45, '#ffd9f1');
-    tg.addColorStop(1, '#ff5fb2');
-    ctx.shadowColor = 'rgba(255,80,170,0.85)';
-    ctx.shadowBlur = panelH * 0.22;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const tx = left + mW + gp;
+    const tg = ctx.createLinearGradient(tx, 0, tx + tw, 0);
+    tg.addColorStop(0, '#ff5bc0');
+    tg.addColorStop(0.5, '#FFE34D');
+    tg.addColorStop(1, '#4cc4ff');
+    ctx.shadowColor = 'rgba(225,0,152,0.75)';
+    ctx.shadowBlur = panelH * 0.18;
     ctx.fillStyle = tg;
-    ctx.fillText('LUCKY GRAB', 0, -panelH * 0.08);
+    ctx.fillText('럭키 그랩', tx, cy - panelH * 0.06);
     ctx.shadowBlur = 0;
-
-    // 서브 텍스트
-    ctx.font = `700 ${Math.max(7, panelH * 0.13)}px system-ui, "Malgun Gothic", sans-serif`;
-    ctx.fillStyle = 'rgba(150,240,255,0.9)';
-    ctx.shadowColor = 'rgba(69,233,255,0.9)';
-    ctx.shadowBlur = panelH * 0.12;
-    ctx.fillText('LUCKY  DRAW  ·  QR  CONTROLLER', 0, panelH * 0.3);
+    ctx.font = `700 ${Math.max(7, panelH * 0.12)}px ${FONT}`;
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillText('QR로 접속해서 뽑아요!', tx + 2, cy + fontSize * 0.55);
     ctx.restore();
   }
 
@@ -1535,8 +1603,8 @@
     drawCapsules();
     drawAimRing();
     drawCrane();
-    if (anim && anim.capsulePos) drawHeldCapsule(anim.capsulePos, anim.prize);
-    if (falling) drawHeldCapsule([falling.x, falling.y, falling.z], falling.prize, falling.life > 0 ? 1 : 1);
+    if (anim && anim.capsulePos) drawHeldCapsule(anim.capsulePos, anim.color, 1, anim.prize);
+    if (falling) drawHeldCapsule([falling.x, falling.y, falling.z], falling.color, 1, falling.prize);
     drawDust();
     drawGlassFront();
     drawFrameEdges();
@@ -1742,7 +1810,7 @@
     const tpGrabBtn = $('tpGrab');
     if (tpGrabBtn) tpGrabBtn.disabled = (S.phase === 'grabbing' || anim !== null);
 
-    elKbHint.classList.toggle('hide', S.controllerCount > 0 || S.padVisible);
+    elKbHint.classList.toggle('hide', true);   // 조작은 QR로 — 안내 숨김
   }
 
   function setupQR(cfg) {
@@ -1914,6 +1982,7 @@
     if (S.connected) {
       net.send({ type: 'reset_stock', resetStock: true });
       buildPile();
+    pourPile();
       flashNotice('🎁 경품 재고를 모두 채웠습니다!');
       return;
     }
@@ -1923,6 +1992,7 @@
     }
     saveStandaloneStock();
     buildPile();
+    pourPile();
     renderPrizes();
     flashNotice('🎁 경품 재고를 모두 채웠습니다!');
   }
@@ -2003,12 +2073,14 @@
         for (const p of S.prizes) p.remaining = p.quantity || 5;
         saveStandaloneStock();
         buildPile();
+    pourPile();
         renderPrizes();
         flashNotice('🎁 경품 재고를 모두 채웠습니다!');
       } else if (msg.k === 'prizes' && Array.isArray(msg.list)) {
         try { localStorage.setItem('luckygrab:prizes', JSON.stringify(msg.list)); } catch (_) {}
         S.prizes = loadStandalonePrizes(msg.list);
         buildPile();
+    pourPile();
         renderPrizes();
         flashNotice('🎁 경품 목록이 업데이트되었습니다!');
       }
@@ -2044,6 +2116,7 @@
     if (Array.isArray(customPrizes) && customPrizes.length) {
       S.prizes = loadStandalonePrizes(customPrizes);
       buildPile();
+    pourPile();
       renderPrizes();
       setupQR(null);
       updateUI();
@@ -2052,12 +2125,14 @@
         if (raw && raw.subtitle) elBrandSub.textContent = raw.subtitle;
         S.prizes = loadStandalonePrizes(Array.isArray(raw.prizes) ? raw.prizes : DEFAULT_PRIZES);
         buildPile();
+    pourPile();
         renderPrizes();
         setupQR(null);
         updateUI();
       }).catch(() => {
         S.prizes = loadStandalonePrizes(DEFAULT_PRIZES);
         buildPile();
+    pourPile();
         renderPrizes();
         setupQR(null);
         updateUI();
@@ -2073,6 +2148,7 @@
     const grabBtn = $('tpGrab');
     if (!pad || !dpad || !grabBtn) return;
 
+    pad.classList.toggle('hidden', !S.padVisible);
     const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
     const active = new Set();
 
@@ -2159,6 +2235,7 @@
         try {
           S.prizes = loadStandalonePrizes(JSON.parse(ev.newValue));
           buildPile();
+    pourPile();
           renderPrizes();
         } catch (_) {}
       } else if (ev.key === 'luckygrab:stock') {
@@ -2303,6 +2380,10 @@
     thud() {
       this.init();
       this.tone(180, 0.16, 'sine', 0.08, 70);
+    },
+    clack() {
+      if (!this.enabled || !this.ctx) return;
+      this.tone(1400 + Math.random() * 900, 0.05, 'triangle', 0.025, 700);
     },
     tick() {
       this.init();

@@ -1,10 +1,10 @@
 :root {
   --ink: #f6f1ff;
   --muted: #a79cc6;
-  --pink: #ff4fa8;
-  --cyan: #45e9ff;
+  --pink: #E10098;
+  --cyan: #00A3FF;
   --violet: #8b5cf6;
-  --gold: #ffd76a;
+  --gold: #FFD600;
   --ok: #4dffa8;
 }
 
@@ -15,8 +15,7 @@ html, body {
   height: 100%;
   background: #07050e;
   color: var(--ink);
-  font-family: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo",
-    "Noto Sans KR", Roboto, sans-serif;
+  font-family: "Noto Sans KR", system-ui, -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", Roboto, sans-serif;
   overscroll-behavior: none;
   -webkit-user-select: none;
   user-select: none;
@@ -440,4 +439,17 @@ body {
   .dpad { width: min(76dvh, 32vw); }
   .grab { width: min(68dvh, 28vw); }
   .foot { display: none; }
+}
+
+/* ---------------- 똑똑똑 브랜드 ---------------- */
+.logo { display: flex; align-items: center; gap: 0.4em; letter-spacing: 0.04em; filter: none;
+  background: none; color: #fff; -webkit-text-fill-color: #fff; }
+.logo span { background: none; color: #FFD600; -webkit-text-fill-color: #FFD600; margin-left: 0.15em; }
+.logo-mark { height: 1.7em; width: auto; border-radius: 6px; background: #fff; padding: 2px; }
+body {
+  background:
+    radial-gradient(70% 45% at 0% -5%, rgba(225, 0, 152, 0.35), rgba(0, 0, 0, 0) 65%),
+    radial-gradient(70% 45% at 100% -5%, rgba(0, 163, 255, 0.32), rgba(0, 0, 0, 0) 65%),
+    radial-gradient(70% 45% at 50% 110%, rgba(255, 214, 0, 0.18), rgba(0, 0, 0, 0) 70%),
+    linear-gradient(180deg, #121a4a 0%, #0b1033 60%, #070a22 100%);
 }

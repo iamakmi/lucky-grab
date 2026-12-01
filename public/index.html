@@ -4,8 +4,10 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#07060f" />
-<title>LUCKY GRAB · 럭키드로우</title>
+<title>똑똑똑 럭키 그랩</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;900&display=swap" />
 <link rel="stylesheet" href="css/display.css" />
 </head>
 <body>
@@ -17,8 +19,9 @@
 
   <div class="hud">
     <div class="brand">
-      <div class="brand-kicker">QR LUCKY DRAW</div>
-      <div class="brand-sub" id="brandSub">스마트폰·태블릿으로 조작하는 럭키드로우</div>
+      <img class="brand-logo" src="images/ddd_logo_full.png" alt="똑똑똑 미술학원" />
+      <div class="brand-kicker">LUCKY GRAB · 럭키 그랩</div>
+      <div class="brand-sub" id="brandSub">휴대폰으로 QR을 찍고 구슬을 뽑아요!</div>
     </div>
 
     <div class="status" id="statusChip">
@@ -39,7 +42,7 @@
     </aside>
 
     <!-- 태블릿·터치스크린 직접 조작 패드 -->
-    <div class="touch-pad" id="touchPad" aria-label="화면 터치 컨트롤러">
+    <div class="touch-pad hidden" id="touchPad" aria-label="화면 터치 컨트롤러">
       <div class="tp-dpad" id="tpDpad">
         <button class="tp-btn up" data-dir="up" type="button" aria-label="위로"><svg viewBox="0 0 24 24"><path d="M12 5l7 8H5z"/></svg></button>
         <button class="tp-btn left" data-dir="left" type="button" aria-label="왼쪽"><svg viewBox="0 0 24 24"><path d="M5 12l8-7v14z"/></svg></button>
