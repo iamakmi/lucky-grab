@@ -833,3 +833,11 @@ body.view-full .qr-panel.pos-bottom-center .qr-hint { display: none; }
 .corner-tools .icon-btn::after {
   content: attr(title); font: 700 14px "Noto Sans KR", sans-serif; color: #333; white-space: nowrap;
 }
+
+/* QR 상자는 QR 코드만 (제목·주소·방 코드·안내 글 숨김) */
+.qr-panel .qr-head,
+.qr-panel .qr-url,
+.qr-panel .qr-room,
+.qr-panel .qr-hint { display: none !important; }
+.qr-panel { padding: clamp(8px, 0.8vw, 12px) !important; width: calc(clamp(120px, 11vw, 200px) * var(--qr-scale, 1)) !important; }
+.qr-panel .qr-box { margin: 0 !important; }
