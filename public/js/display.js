@@ -664,7 +664,6 @@
           const e = Math.pow(x / (PILE.spanX / 2 + 0.35), 2) * 0.9 + Math.pow(z / (PILE.spanZ / 2 + 0.35), 2) * 1.0;
           if (e > 1.02) continue;
           // 배출구 자리는 비워 둡니다
-          if (x > CHUTE.x0 - PILE.r - 0.1 && z > CHUTE.z0 - PILE.r - 0.1) continue;
           // 위로 갈수록 가운데로 모이는 둑 모양
           const skip = layer === 0 ? 0 : layer === 1 ? 0.05 + e * 0.42 : 0.32 + e * 0.55;
           if (Math.random() < skip) continue;
@@ -741,7 +740,6 @@
     }
     for (const c of capsules) {
       if (c.delay > 0) continue;
-      keepOutOfChute(c);
       if (c.vx || c.vy || c.vz || c.ox || c.oy || c.oz) {
         const k = 120, d = 11;
         c.vx += (-c.ox * k - c.vx * d) * dt;
@@ -1177,10 +1175,36 @@
           stepHeldBall(a, dt);
           if (k < 0.3) nudgePile(a.cx, a.cz, 0.08);
         }
-        if (k >= 1) next(a.held ? 'travel' : 'missHome');
+        if (k >= 1) next(a.held ? 'exit' : 'missHome');
         break;
       }
-      case 'travel': {        // 7) 배출구로 — 출발·정지 때 구슬이 관성으로 흔들림
+      case 'exit': {          // 7) 구슬을 쥔 채 위로 계속 올라가 화면 밖으로 사라짐
+        const k = Math.min(1, a.pt / 0.95);
+        crane.hubY = lerp(REST_Y, BOX.top + 2.8, k * k);   // 점점 빨라지며 위로
+        if (a.held) stepHeldBall(a, dt);
+        if (!a.held) { next('missHome'); break; }        // 올라가다 미끄러지면 놓침
+        if (k >= 1) {
+          // 화면 밖으로 사라짐 = 뽑기 성공
+          a.held = false; a.ball = null; a.capsulePos = null; a.dropped = true;
+          if (!a.droppedSent) {
+            a.droppedSent = true;
+            if (S.connected) net.send({ type: 'grab_done' });
+            else finishStandaloneGrab(a.prize, a.playerLabel);
+            celebrate(a.prize, a.playerLabel);
+          }
+          next('reenter');
+        }
+        break;
+      }
+      case 'reenter': {       // 8) 빈 집게가 위에서 다시 내려와 제자리
+        allPo(0.55);
+        const k = Math.min(1, a.pt / 1.2);
+        const e = 1 - Math.pow(1 - k, 3);
+        crane.hubY = lerp(BOX.top + 2.4, REST_Y, e) + Math.sin(k * Math.PI * 3) * (1 - k) * 0.05;
+        if (k >= 1) { crane.hubY = REST_Y; anim = null; crane.open = 0.55; return; }
+        break;
+      }
+      case 'travel': {        // (예전 배출구 이동 — 지금은 쓰지 않음) — 출발·정지 때 구슬이 관성으로 흔들림
         const k = Math.min(1, a.pt / 0.95);
         const e = easeInOut(k);
         crane.x = lerp(a.cx, CHUTE_C[0], e);
@@ -1497,8 +1521,8 @@
       line3([lx, 0.06, lz], [lx, top - 0.08, lz], '#ffffff', 1.1);
     }
 
-    // 천장 LED 라이트 바
-    for (const [yy, col, glow] of [
+    // 천장 LED 라이트 바 (크게 보기에서는 안 보이게 — 벽이 위로 길게 이어지도록)
+    if (((S.uiSettings || {}).view === 'machine')) for (const [yy, col, glow] of [
       [3.92, 'rgba(255, 175, 235, 0.85)', 'rgba(255, 79, 168, 0.7)'],
       [3.76, 'rgba(155, 240, 255, 0.75)', 'rgba(69, 233, 255, 0.65)']
     ]) {
@@ -2310,6 +2334,10 @@
 
   function drawScene() {
     const concrete = (((S.uiSettings || {}).skin) === 'concrete');
+    // 크게 보기: 벽을 화면 위로 훨씬 높게 그려서 상자 윗선·뒤끝선이 화면에 안 보이게 (세로로 길게)
+    const fullTall = ((S.uiSettings || {}).view !== 'machine');
+    const realTop = BOX.top;
+    if (fullTall) BOX.top = realTop + 4;
     if (concrete) {
       ctx.fillStyle = '#2b2926';
       ctx.fillRect(0, 0, W, H);
@@ -2326,15 +2354,14 @@
     if (anim && anim.capsulePos) drawHeldCapsule(anim.capsulePos, anim.color, 1, anim.variant);
     drawCrane();
     drawCapsules('near');
-    drawChute('back');
     drawAimRing();
     if (falling) drawHeldCapsule([falling.x, falling.y, falling.z], falling.color, 1, falling.variant);
-    drawChute('front');
     if (!concrete) {
       drawDust();
       drawGlassFront();
       drawFrameEdges();
     }
+    BOX.top = realTop;
     if (!((S.uiSettings || {}).view !== 'machine')) drawTopCap();
     if (!((S.uiSettings || {}).view !== 'machine')) {   // 크게 보기에서는 받침·간판 없이 안쪽만
       drawBase();
