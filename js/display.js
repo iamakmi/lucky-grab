@@ -67,12 +67,15 @@
     qrPosition: 'right',
     qrSize: 100,
     qrVisible: true,
-    theme: 'auto'      // 분위기 템플릿: auto = 이번 달 자동
+    theme: 'auto',     // 분위기 템플릿: auto = 이번 달 자동
+    view: 'full'       // full = 기계 안쪽을 화면 가득 / machine = 기계 전체 모양
   };
 
   function loadLocalUiSettings() {
     try {
       const raw = JSON.parse(localStorage.getItem('luckygrab:uiSettings') || '{}');
+      // 예전 설정(크게 보기 이전)이면 QR을 아래 가운데로 옮김
+      if (raw && raw.view === undefined) raw.qrPosition = 'bottom-center';
       return Object.assign({}, DEFAULT_UI_SETTINGS, raw || {});
     } catch (_) {
       return Object.assign({}, DEFAULT_UI_SETTINGS);
@@ -143,6 +146,10 @@
   };
 
   function computeTargetRect() {
+    if (((S.uiSettings || {}).view !== 'machine')) {
+      // 크게 보기: 기계 안쪽이 화면을 거의 꽉 채움 (아래 경품 줄만 남김)
+      return { x: W * 0.01, y: H * 0.01, w: W * 0.98, h: H * 0.90 };
+    }
     const portrait = W / H < 0.95;
     if (portrait) {
       return { x: W * 0.04, y: H * 0.125, w: W * 0.92, h: H * 0.635 };
@@ -167,8 +174,9 @@
   }
 
   function setBasis(dist) {
-    cam.pitch = W / H < 0.95 ? 0.40 : 0.455;
-    const ty = 2.05;
+    const full = ((S.uiSettings || {}).view !== 'machine');
+    cam.pitch = full ? 0.2 : (W / H < 0.95 ? 0.40 : 0.455);   // 크게 보기는 정면에 가깝게
+    const ty = full ? 1.9 : 2.05;
     cam.eye = [0, ty + Math.sin(cam.pitch) * dist, Math.cos(cam.pitch) * dist];
     cam.target = [0, ty, 0];
     const f = norm(sub(cam.target, cam.eye));
@@ -191,9 +199,15 @@
     return { x: cam.cx + xc * s, y: cam.cy - yc * s, s, z: zc };
   }
 
+  // 크게 보기: 유리 앞면(안쪽 공간)만 맞춤
+  const FIT_FULL = [];
+  for (const x of [-3.0, 3.0]) {
+    FIT_FULL.push([x, -0.02, 1.98]);
+    FIT_FULL.push([x, 4.15, 1.98]);
+  }
   function measure() {
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (const p of FIT_POINTS) {
+    for (const p of (((S.uiSettings || {}).view !== 'machine') ? FIT_FULL : FIT_POINTS)) {
       const q = project(p);
       if (!q) continue;
       if (q.x < minX) minX = q.x;
@@ -1689,8 +1703,10 @@
     drawGlassFront();
     drawFrameEdges();
     drawTopCap();
-    drawBase();
-    drawMarquee();
+    if (!((S.uiSettings || {}).view !== 'machine')) {   // 크게 보기에서는 받침·간판 없이 안쪽만
+      drawBase();
+      drawMarquee();
+    }
   }
 
   /* ------------------------------------------------------------- animation */
@@ -2367,6 +2383,9 @@
     if (sInp) sInp.value = qs;
     if (sVal) sVal.textContent = qs + '%';
     if (vChk) vChk.checked = vis;
+    document.body.classList.toggle('view-full', u.view !== 'machine');
+    const vwSel = $('admView');
+    if (vwSel) vwSel.value = u.view === 'machine' ? 'machine' : 'full';
     const thSel = $('admTheme');
     if (thSel) thSel.value = u.theme || 'auto';
 
@@ -2417,6 +2436,8 @@
     if (vChk) {
       vChk.addEventListener('change', () => applyUiSettings({ qrVisible: vChk.checked }, true));
     }
+    const vwSel = $('admView');
+    if (vwSel) vwSel.addEventListener('change', () => applyUiSettings({ view: vwSel.value }, true));
     const thSel = $('admTheme');
     if (thSel) {
       thSel.innerHTML = '<option value="auto">자동 (이번 달 분위기)</option>' +

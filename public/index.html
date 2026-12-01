@@ -16,6 +16,7 @@
   <canvas id="fx"></canvas>
 
   <div class="vignette"></div>
+  <img class="ddd-mark" src="images/ddd_logo_full.png" alt="똑똑똑 미술학원" />
 
   <div class="hud">
     <div class="brand">
@@ -81,6 +82,13 @@
       <div class="adm-head">
         <strong>⚙️ 관리자 화면 설정</strong>
         <button id="adminCloseBtn" class="adm-close" type="button" aria-label="닫기">✕</button>
+      </div>
+      <div class="adm-row">
+        <label for="admView">화면 보기</label>
+        <select id="admView">
+          <option value="full">크게 보기 (기계 안쪽 가득)</option>
+          <option value="machine">기계 전체 보기</option>
+        </select>
       </div>
       <div class="adm-row">
         <label for="admTheme">🎄 분위기 템플릿</label>

@@ -762,3 +762,35 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .keyboard-hint { display: none !important; }
 
 .brand { display: none !important; } /* 간판에 똑똑똑 마크가 있어 위 글씨는 숨김 */
+
+/* ---------------- 오른쪽 위 똑똑똑 마크 ---------------- */
+.ddd-mark {
+  position: absolute;
+  z-index: 6;
+  right: clamp(10px, 1.6vw, 28px);
+  top: clamp(10px, 1.6vh, 26px);
+  height: clamp(40px, 7vh, 84px);
+  width: auto;
+  background: #fff;
+  padding: 0.35em 0.55em;
+  border-radius: 12px;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+/* 마크 아래로 관리 버튼 줄 (흐리게, 마우스 올리면 진하게) */
+.corner-tools { top: calc(clamp(10px, 1.6vh, 26px) + clamp(40px, 7vh, 84px) + 1.4em) !important; opacity: 0.35; transition: opacity .25s; }
+.corner-tools:hover { opacity: 1; }
+
+/* ---------------- 크게 보기: QR은 아래 가운데에 작게 ---------------- */
+body.view-full .qr-panel.pos-bottom-center {
+  width: calc(clamp(130px, 12vw, 210px) * var(--qr-scale, 1));
+  bottom: clamp(70px, 12vh, 140px);
+  background: rgba(10, 12, 40, 0.55);
+  text-align: center;
+}
+body.view-full .qr-panel.pos-bottom-center .qr-url,
+body.view-full .qr-panel.pos-bottom-center .qr-head { display: none; }
+body.view-full .vignette {
+  background: radial-gradient(130% 100% at 50% 45%, rgba(0, 0, 0, 0) 60%, rgba(3, 2, 9, 0.55) 100%);
+}
+body.view-full .qr-panel.pos-bottom-center .qr-hint { display: none; }
