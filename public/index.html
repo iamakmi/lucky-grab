@@ -8,7 +8,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;900&display=swap" />
-<link rel="stylesheet" href="css/display.css?v=202612020005" />
+<link rel="stylesheet" href="css/display.css?v=202612020022" />
 </head>
 <body>
 <div id="stage">
@@ -16,6 +16,7 @@
   <canvas id="fx"></canvas>
 
   <div class="vignette"></div>
+  <div class="carol-title" id="carolTitle"></div>
   <img class="ddd-mark" src="images/ddd_logo_full.png" alt="똑똑똑 미술학원" />
 
   <div class="hud">
@@ -74,6 +75,8 @@
       <button id="padToggleBtn" class="icon-btn" type="button" title="터치 조작패드 켜기/끄기" aria-label="터치 조작패드 켜기/끄기">🎮</button>
       <button id="qrToggleBtn" class="icon-btn" type="button" title="QR 코드 작게/크게" aria-label="QR 코드 작게/크게">📱</button>
       <button id="resetStockBtn" class="icon-btn" type="button" title="경품 재고 초기화" aria-label="경품 재고 초기화">🔄</button>
+      <button id="carolBtn" class="icon-btn" type="button" title="캐롤 끄기" aria-label="캐롤 켜기/끄기">🎵</button>
+      <button id="carolNextBtn" class="icon-btn" type="button" title="다음 캐롤" aria-label="다음 캐롤">⏭️</button>
       <button id="soundBtn" class="icon-btn" type="button" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔈</button>
       <button id="fullBtn" class="icon-btn" type="button" title="전체 화면" aria-label="전체 화면">⛶</button>
     </div>
@@ -161,7 +164,8 @@
     document.addEventListener('click', function (e) { if (!menu.contains(e.target) && e.target !== btn) setOpen(false); });
   });
 </script>
+<script src="js/carols.js?v=202612020022"></script>
 <script src="vendor/qrcode.js"></script>
-<script src="js/display.js?v=202612020005"></script>
+<script src="js/display.js?v=202612020022"></script>
 </body>
 </html>

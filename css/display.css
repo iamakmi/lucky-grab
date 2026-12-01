@@ -841,3 +841,13 @@ body.view-full .qr-panel.pos-bottom-center .qr-hint { display: none; }
 .qr-panel .qr-hint { display: none !important; }
 .qr-panel { padding: clamp(8px, 0.8vw, 12px) !important; width: calc(clamp(120px, 11vw, 200px) * var(--qr-scale, 1)) !important; }
 .qr-panel .qr-box { margin: 0 !important; }
+
+/* 지금 나오는 캐롤 제목 (곡이 바뀔 때 잠깐) */
+.carol-title {
+  position: absolute; z-index: 7; left: 50%; bottom: clamp(14px, 3vh, 30px);
+  transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
+  padding: 8px 18px; border-radius: 999px; background: rgba(255,255,255,.92); color: #333;
+  font: 700 clamp(12px, 1.2vw, 16px) "Noto Sans KR", sans-serif; box-shadow: 0 8px 24px rgba(0,0,0,.3);
+  transition: opacity .4s, transform .4s;
+}
+.carol-title.show { opacity: 1; transform: translate(-50%, 0); }

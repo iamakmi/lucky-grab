@@ -209,7 +209,7 @@
   function updateFitFull() {
     FIT_FULL.length = 0;
     for (const x of [-BOX.hx, BOX.hx]) {
-      FIT_FULL.push([x, -0.02, BOX.hz]);
+      FIT_FULL.push([x, 0.45, BOX.hz]);   // 앞쪽 바닥 띠는 화면 아래로 (구슬로 꽉 찬 모양)
       FIT_FULL.push([x, BOX.top - 0.45, BOX.hz]);   // 천장은 화면 밖으로 (줄만 보이게)
     }
   }
@@ -658,23 +658,28 @@
     // 상자 바닥 전체(앞유리 바로 뒤·양옆 벽까지)를 구슬로 채움
     const m = PILE.r + 0.04;
     const x0 = -BOX.hx + m, x1 = BOX.hx - m;
-    const z0 = -BOX.hz + m, z1 = BOX.hz - m;
-    const step = PILE.r * 2.02;
+    const z0 = -BOX.hz + m, z1 = BOX.hz - PILE.r * 0.98;   // 앞유리에 닿을 만큼 앞까지
+    const step = PILE.r * 1.92;   // 살짝 촘촘하게 (빈틈 없게)
     const cols = Math.max(2, Math.round((x1 - x0) / step) + 1);
     const rows = Math.max(2, Math.round((z1 - z0) / step) + 1);
-    for (let layer = 0; layer < 3; layer++) {
+    for (let layer = 0; layer < 4; layer++) {
       // 층마다 반 칸 어긋나게 (위층 구슬이 아래 구슬 사이 골에 앉음)
       const sx = layer % 2 ? step * 0.5 : 0, sz = layer % 2 ? step * 0.5 : 0;
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
-          const x = x0 + c * ((x1 - x0) / (cols - 1)) + sx + rand(-0.05, 0.05);
           const z = z0 + r * ((z1 - z0) / (rows - 1)) + sz + rand(-0.05, 0.05);
-          if (x > x1 + 0.01 || z > z1 + 0.01) continue;
+          // 앞쪽 줄은 양옆 끝까지 조금 더 넓게 (원근 때문에 앞 모서리가 비어 보이지 않게)
+          const wide = z > BOX.hz * 0.4 ? PILE.r * 1.1 : (z > 0 ? PILE.r * 0.5 : 0);
+          const xa = x0 - wide, xb = x1 + wide;
+          const x = xa + c * ((xb - xa) / (cols - 1)) + sx + rand(-0.05, 0.05);
+          if (x > xb + 0.01 || z > z1 + 0.01) continue;
           // 가운데가 조금 더 높은 둔덕 (가장자리 위층은 덜 쌓음)
           const e = Math.pow(x / (BOX.hx), 2) * 0.8 + Math.pow(z / (BOX.hz), 2) * 0.6;
-          const skip = layer === 0 ? 0 : layer === 1 ? 0.04 + e * 0.35 : 0.3 + e * 0.6;
+          // 앞쪽(카메라 쪽)은 빈 바닥이 안 보이게 2층까지 꽉, 위층은 가운데로 갈수록 높게
+          const front = z > BOX.hz * 0.35;
+          const skip = layer <= 1 ? 0 : layer === 2 ? (front ? 0.05 : 0.12) + e * 0.25 : 0.45 + e * 0.5;
           if (Math.random() < skip) continue;
-          const y = PILE.r + layer * PILE.r * 1.45 + rand(-0.03, 0.03);
+          const y = PILE.r + layer * PILE.r * 1.42 + rand(-0.03, 0.03);
           capsules.push({
             x, y, z,
             ox: 0, oy: 0, oz: 0,
@@ -827,7 +832,7 @@
      인형뽑기 집게 물리
      - 버튼 → 중력 가속도로 수직 낙하 → 닿으면 반동 후 가라앉음
      - 발 3개에 각각 충돌체(손끝·갈고리·가운데 3점)가 있고, 발은 경첩처럼
-       '벌림'만 바뀜(0.12~1.15 사이로 제한). 모터가 발을 오므리다 구슬에 닿으면 막힘
+       '벌림'만 바뀜(0.05~1.3 사이로 제한). 모터가 발을 오므리다 구슬에 닿으면 막힘
      - 구슬을 집게 가운데로 끌어오는 보정은 없음. 발이 구슬을 밀고 조일 뿐
      - 다 오므렸을 때 구슬 중심이 포켓 반경 안 + 발 2개 이상 닿음 + 쥐는 힘×마찰 ≥ 무게
        일 때만 들림. 아니면 발끝이 곡면을 스치며 헛돌고 구슬은 빠짐
@@ -835,12 +840,13 @@
        → 중심이 어긋나 있으면 올라가다 굴러 떨어질 수 있음
      ================================================================= */
   const PRONG_ANGLES = [Math.PI * 0.5, Math.PI * 1.1666, Math.PI * 1.8333];
+  const TIP_F = 0.82;   // 손끝이 벌어지는 비율 (클수록 끝까지 넓게 벌어짐, 예전 0.62)
   const PHYS = {
     gravity: 9.5,        // 집게 낙하 중력
     ballGravity: 9.8,    // 구슬 중력
-    openMax: 1.15, openMin: 0.12,   // 발 경첩 각도 제한
+    openMax: 1.3, openMin: 0.05,    // 발 경첩 각도 제한 (더 넓게 벌어짐)
     closeSpeed: 1.55,    // 모터가 발을 오므리는 속도(벌림/초)
-    holdSqueeze: 0.8,    // 들고 있을 때 계속 조이는 힘(벌림/초)
+    holdSqueeze: 1.2,    // 들고 있을 때 계속 조이는 힘(벌림/초)
     tipR: 0.05,          // 발 충돌체 반지름 (CLAW_S 곱함)
     pocketR: 0.6,        // 포켓 반경 = 구슬 반지름 × 이 값
     gripTorque: 1.0, friction: 0.55, ballWeight: 0.9,   // 쥐는 힘 판정
@@ -856,9 +862,9 @@
     const spread = (0.16 + 0.58 * o) * K;
     const H0 = crane.hubY;
     const at = (rad, y) => [cxw + ca * rad, y, crane.z + sa * rad];
-    const t = at(spread * 0.62, H0 - 0.86 * K);
-    const h = at(spread * 0.62 - 0.13 * K, H0 - 0.95 * K);
-    const m = at(spread * 0.8, H0 - 0.62 * K);
+    const t = at(spread * TIP_F, H0 - 0.86 * K);
+    const h = at(spread * TIP_F - 0.24 * K, H0 - 0.97 * K);   // 갈고리가 안쪽으로 더 휘어 구슬 밑을 받침
+    const m = at(spread * (TIP_F + 0.12), H0 - 0.62 * K);
     const mt = [(m[0] + t[0]) / 2, (m[1] + t[1]) / 2, (m[2] + t[2]) / 2];
     const th = [(t[0] + h[0]) / 2, (t[1] + h[1]) / 2, (t[2] + h[2]) / 2];
     return [t, h, m, mt, th];   // 손가락을 따라 5점 — 구슬이 점 사이로 새지 않게
@@ -869,7 +875,7 @@
     po[0] = po[1] = po[2] = o;
   }
   // 벌림이 1 바뀔 때 손끝이 움직이는 거리 (발을 막을 때 쓰는 환산값)
-  const OPEN_TO_DIST = 0.58 * 0.62;
+  const OPEN_TO_DIST = 0.58 * TIP_F;
 
   // 집게 몸통 바로 아래 포켓 중심 (구슬이 잘 잡혔을 때 있는 자리)
   function pocketCenter() {
@@ -897,11 +903,16 @@
   // 발 ↔ 더미 구슬 충돌 풀기: 구슬은 밀리고(더미 스프링이 버팀), 발은 막혀 덜 오므라짐
   // ballShare: 겹친 만큼 중 구슬이 밀려나는 비율 (나머지는 발이 막힘)
   function resolvePronsVsPile(po, ballShare, touched) {
+    const pcY = crane.hubY - HOLD_DY;
     for (const c of capsules) {
       if (c.delay > 0) continue;
-      if (Math.hypot(c.x + c.ox - crane.x, c.z + c.oz - crane.z) > 1.3) continue;
+      const hd = Math.hypot(c.x + c.ox - crane.x, c.z + c.oz - crane.z);
+      if (hd > 1.3) continue;
+      // 포켓보다 많이 아래(아래층) 구슬은 더미 속으로 밀려나며 발을 막지 않음
+      const share = (c.y + c.oy) < pcY - c.r * 0.8 ? 1 : ballShare;
       const cs = prongContacts(ballPos(c), c.r, po);
       for (const k of cs) {
+        const ballShare = share;
         // 구슬 밀기 (아래로는 거의 못 감 — 더미가 받침)
         c.ox += k.n[0] * k.pen * ballShare;
         c.oz += k.n[2] * k.pen * ballShare;
@@ -913,6 +924,11 @@
         if (touched) {
           touched.set(c, (touched.get(c) || new Set()).add(k.i));
         }
+      }
+      // 집게 몸통 아래로는 못 올라감 (발이 밑을 조여도 구슬이 위로 빠져나가지 않음)
+      if (hd < c.r) {
+        const maxOy = pcY + 0.05 - c.y;
+        if (c.oy > maxOy) { c.oy = maxOy; c.vy = Math.min(0, c.vy); }
       }
     }
   }
@@ -935,7 +951,7 @@
     for (const c of capsules) {
       if (c.delay > 0) continue;
       const cs = prongContacts(ballPos(c), c.r, crane.po);
-      for (const k of cs) if (k.pen > 0.13 && k.n[1] < -0.3) return true;
+      for (const k of cs) if (k.pen > 0.3 && k.n[1] < -0.6) return true;   // 손끝은 구슬 사이를 비집고 들어감 (아주 깊게 찍을 때만 멈춤)
     }
     return crane.hubY <= 0.95 * K + 0.02;
   }
@@ -1114,27 +1130,32 @@
         const before = crane.po.slice();
         for (let i = 0; i < 3; i++) crane.po[i] = Math.max(PHYS.openMin, crane.po[i] - PHYS.closeSpeed * dt);
         const touched = new Map();
-        // 발이 구슬을 밀고(55%) 발도 막힘(45%) — 구슬을 끌어오는 보정은 없음
-        for (let it = 0; it < 3; it++) { resolvePronsVsPile(crane.po, 0.55, touched); linkProngs(crane.po); }
+        // 발이 구슬을 밀고(85%) 발도 조금 막힘(15%) — 더미 구슬은 밀려나며 길을 내줌, 끌어오는 보정은 없음
+        for (let it = 0; it < 3; it++) { resolvePronsVsPile(crane.po, 0.85, touched); linkProngs(crane.po); }
         const moved = Math.abs(crane.po[0] - before[0]) + Math.abs(crane.po[1] - before[1]) + Math.abs(crane.po[2] - before[2]);
         a.stall = moved < 0.004 ? a.stall + dt : 0;
         a.lastTouched = touched;
         const done = crane.po.every((v) => v <= PHYS.openMin + 1e-3) || a.stall > 0.14 || a.pt > 1.1;
         if (done) {
-          // 판정: 발 2개 이상 닿은 구슬 중, 중심이 포켓 반경 안에 있는 것
+          // 판정: 다 오므렸을 때 포켓 안(가로 반경·높이)에 중심이 들어온 구슬을 찾음
           const pc = pocketCenter();
           let best = null, bestOff = Infinity;
-          touched.forEach((set, c) => {
+          for (const c of capsules) {
+            if (c.delay > 0) continue;
             const p = ballPos(c);
             const off = Math.hypot(p[0] - pc[0], p[2] - pc[2]);
-            if (set.size >= 2 && off < bestOff) { best = c; bestOff = off; }
-          });
+            if (Math.abs(p[1] - pc[1]) > c.r * 0.9) continue;
+            if (off < bestOff) { best = c; bestOff = off; }
+          }
           let ok = false;
           if (best) {
             const pocket = best.r * PHYS.pocketR;
-            const centered = 1 - bestOff / pocket;                       // 1 = 정중앙, 0 = 포켓 끝
-            const hold = PHYS.gripTorque * PHYS.friction * Math.max(0, centered) * (touched.get(best).size / 3);
-            ok = bestOff < pocket && hold * 2.2 >= PHYS.ballWeight * PHYS.friction;
+            const nTouch = touched.has(best) ? touched.get(best).size : 0;
+            const centered = 1 - bestOff / pocket;                          // 1 = 정중앙, 0 = 포켓 끝
+            // 쥐는 힘 = 모터 토크 × 마찰 × 중심 정도 × 닿은 발 수 (발이 다 오므라들어 밑을 받쳐도 1개로 침)
+            const support = Math.max(nTouch, crane.po[0] < 0.9 ? 1 : 0);
+            const hold = PHYS.gripTorque * PHYS.friction * Math.max(0, centered) * (0.5 + support / 3);
+            ok = bestOff < pocket && support >= 1 && hold >= PHYS.ballWeight * PHYS.friction * 0.35;
             if (!a.canMiss) ok = true;
           }
           if (ok) {
@@ -1865,8 +1886,8 @@
         ang,
         b: at(0.16 * K, H0 - 0.06 * K),                 // 어깨 관절
         m: at(spread, H0 - 0.42 * K),                   // 팔꿈치 관절
-        t: at(spread * 0.62, H0 - 0.86 * K),            // 손가락 끝
-        h: at(spread * 0.62 - 0.13 * K, H0 - 0.95 * K), // 안쪽 갈고리
+        t: at(spread * TIP_F, H0 - 0.86 * K),            // 손가락 끝
+        h: at(spread * TIP_F - 0.24 * K, H0 - 0.97 * K), // 안쪽 갈고리
         pist: at(0.05 * K, H0 - 0.02 * K),              // 피스톤 시작(가운데)
         pmid: at(spread * 0.55 + 0.08 * K, H0 - 0.25 * K)
       };
