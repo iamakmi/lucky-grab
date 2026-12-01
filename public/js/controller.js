@@ -119,8 +119,9 @@
     S.everConnected = true;
     S.isActive = true;
     S.phase = 'ready';
-    S.label = '스마트폰';
+    S.label = (window.LuckyPoints && LuckyPoints.name()) || '스마트폰';
     elBlocker.classList.add('hide');
+    if (window.LuckyPoints && !LuckyPoints.ready()) LuckyPoints.ask();
     if (elRoomChip && elRoomLabel) {
       elRoomChip.hidden = false;
       elRoomLabel.textContent = S.room;
@@ -152,6 +153,7 @@
         if (S.myGrab) {
           S.myGrab = false;
           showWin(msg.prize, msg.label);
+          if (window.LuckyPoints) LuckyPoints.save(msg.prize, (t) => { elWinSub.textContent = t; });
         } else {
           toast('🎉 ' + msg.prize.name + ' 당첨!', 3200);
         }
@@ -166,6 +168,14 @@
       setTimeout(connectRelayMode, 2500);
     };
   }
+
+  // 학생 확인이 끝나면 화면에 보일 이름을 학생 이름으로
+  window.addEventListener('lucky-student', (e) => {
+    if (e.detail && e.detail.name) {
+      S.label = e.detail.name;
+      if (S.relayMode) publishRelay({ k: 'hello', label: S.label });
+    }
+  });
 
   function connect() {
     S.room = readRoomFromUrl();
@@ -427,6 +437,7 @@
   elGrab.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     if (elGrab.disabled) return;
+    if (window.LuckyPoints && !LuckyPoints.ready()) { LuckyPoints.ask(); return; }
     unlockScreen();
     elGrab.classList.add('pressed');
     vibrate(18);

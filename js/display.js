@@ -66,7 +66,8 @@
     titlePosition: 'top-center',
     qrPosition: 'right',
     qrSize: 100,
-    qrVisible: true
+    qrVisible: true,
+    theme: 'auto'      // 분위기 템플릿: auto = 이번 달 자동
   };
 
   function loadLocalUiSettings() {
@@ -243,6 +244,73 @@
   // 간판에 넣을 똑똑똑 마크 (3칸 로고)
   const markImg = new Image();
   markImg.src = 'images/ddd_logo_boxes.png';
+
+  /* ------------------------------------------------- 월별 분위기 템플릿 */
+  // bok: 배경 네온빛 3가지, bulbs: 간판 전구 색, sub: 간판 아랫줄, deco: 간판 양옆 장식, fall: 내리는 것
+  const THEMES = {
+    brand: { name: '기본 (똑똑똑)', bok: ['225,0,152', '0,163,255', '255,214,0'], bulbs: ['#fff3c4'], sub: 'QR로 접속해서 뽑아요!', deco: [], fall: 'none' },
+    m01: { name: '1월 새해 해돋이', bok: ['255,120,60', '255,214,0', '225,0,152'], bulbs: ['#ffb347', '#ffe066', '#ff6b6b'], sub: '새해 복 많이 받으세요! 🧧', deco: ['🌅', '🧧'], fall: ['✨', '🧧'] },
+    m02: { name: '2월 신학기', bok: ['120,200,255', '255,214,0', '255,150,200'], bulbs: ['#9bd7ff', '#fff3a3'], sub: '설레는 신학기, 화이팅!', deco: ['🎒', '✏️'], fall: 'snow' },
+    m03: { name: '3월 새싹', bok: ['120,230,120', '255,230,120', '0,163,255'], bulbs: ['#b6f5a1', '#fff3a3'], sub: '쑥쑥 자라는 새싹처럼!', deco: ['🌱', '🦋'], fall: ['🌱', '🦋', '🌼'] },
+    m04: { name: '4월 벚꽃', bok: ['255,150,200', '255,200,230', '225,0,152'], bulbs: ['#ffc0dd', '#ffffff'], sub: '살랑살랑 벚꽃 럭키 그랩', deco: ['🌸', '🌸'], fall: ['🌸', '🌸', '🌷'] },
+    m05: { name: '5월 어린이날', bok: ['0,163,255', '255,214,0', '225,0,152'], bulbs: ['#ff6bb4', '#ffe066', '#5cc8ff', '#7be07b'], sub: '어린이날 축하해요! 🎈', deco: ['🎈', '🎁'], fall: ['🎈', '🎉', '🎊'] },
+    m06: { name: '6월 초여름', bok: ['120,230,160', '255,240,120', '0,200,255'], bulbs: ['#c6ff8a', '#fff59a'], sub: '싱그러운 초여름!', deco: ['🍋', '🌿'], fall: ['🍃', '🍋'] },
+    m07: { name: '7월 바다', bok: ['0,180,255', '0,230,230', '255,214,0'], bulbs: ['#7fe3ff', '#ffffff'], sub: '첨벙첨벙 시원한 바다!', deco: ['🐚', '🦀'], fall: 'bubble' },
+    m08: { name: '8월 여름밤 별빛', bok: ['80,90,255', '200,120,255', '255,214,0'], bulbs: ['#c9b6ff', '#fff3a3'], sub: '반짝반짝 별빛 소원!', deco: ['🌠', '⭐'], fall: ['⭐', '✨', '🌠'] },
+    m09: { name: '9월 추석', bok: ['255,200,80', '255,140,60', '225,0,152'], bulbs: ['#ffd36b', '#ff9a5a'], sub: '풍성한 한가위 보내세요!', deco: ['🌕', '🏮'], fall: ['🍂', '🌾'] },
+    m10: { name: '10월 할로윈', bok: ['255,130,0', '150,60,255', '120,255,90'], bulbs: ['#ff9a2e', '#b77bff', '#9dff6b'], sub: '트릭 오어 트릿! 🎃', deco: ['🎃', '👻'], fall: ['🦇', '🍬', '🎃'] },
+    m11: { name: '11월 단풍', bok: ['255,120,40', '220,60,40', '255,200,60'], bulbs: ['#ffb25a', '#ff7a4a'], sub: '알록달록 가을 단풍!', deco: ['🍁', '🍂'], fall: ['🍁', '🍂', '🍁'] },
+    m12: { name: '12월 크리스마스', bok: ['230,30,60', '40,200,90', '255,214,0'], bulbs: ['#ff4d5e', '#4ee38a', '#ffd84d', '#ffffff'], sub: '메리 크리스마스! 🎄', deco: ['🎄', '🎅'], fall: 'snow' }
+  };
+  function curTheme() {
+    let id = (S.uiSettings && S.uiSettings.theme) || 'auto';
+    if (id === 'auto') id = 'm' + String(new Date().getMonth() + 1).padStart(2, '0');
+    return THEMES[id] || THEMES.brand;
+  }
+  // 화면 위로 내리는 것 (눈·꽃잎·낙엽·별·방울)
+  const seasonBits = [];
+  for (let i = 0; i < 46; i++) {
+    seasonBits.push({ x: Math.random(), y: Math.random(), s: 0.5 + Math.random(), sp: 0.25 + Math.random() * 0.5, ph: Math.random() * TAU, k: i });
+  }
+  function drawSeason(dt) {
+    const th = curTheme();
+    if (!th.fall || th.fall === 'none') return;
+    const md = Math.min(W, H);
+    ctx.save();
+    for (const b of seasonBits) {
+      const up = th.fall === 'bubble';
+      b.y += (up ? -1 : 1) * b.sp * dt * 0.09;
+      if (b.y > 1.05) { b.y = -0.05; b.x = Math.random(); }
+      if (b.y < -0.05) { b.y = 1.05; b.x = Math.random(); }
+      const x = (b.x + Math.sin(clock.t * 0.8 + b.ph) * 0.02) * W;
+      const y = b.y * H;
+      if (th.fall === 'snow') {
+        ctx.globalAlpha = 0.55 + 0.35 * b.s / 1.5;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(x, y, md * 0.004 * b.s, 0, TAU);
+        ctx.fill();
+      } else if (up) {
+        ctx.globalAlpha = 0.45;
+        ctx.strokeStyle = 'rgba(200,245,255,0.9)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(x, y, md * 0.007 * b.s, 0, TAU);
+        ctx.stroke();
+      } else if (b.k % 2 === 0) {   // 이모지는 절반만 (너무 복잡하지 않게)
+        const em = th.fall[b.k % th.fall.length];
+        ctx.globalAlpha = 0.8;
+        ctx.font = `${Math.round(md * 0.02 * b.s)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(Math.sin(clock.t + b.ph) * 0.6);
+        ctx.fillText(em, 0, 0);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
 
   /* --------------------------------------------------------------- sprites */
   const spriteCache = new Map();
@@ -759,12 +827,13 @@
     ctx.fillRect(0, 0, W, H);
 
     // 아케이드 홀 배경 보케(Bokeh) 네온 조명들
+    const bk = curTheme().bok;
     const bokehList = [
-      { x: 0.14, y: 0.24, r: 0.16, c: 'rgba(255, 70, 180, 0.14)' },
-      { x: 0.86, y: 0.22, r: 0.18, c: 'rgba(60, 220, 255, 0.13)' },
-      { x: 0.22, y: 0.58, r: 0.14, c: 'rgba(140, 90, 255, 0.14)' },
-      { x: 0.78, y: 0.62, r: 0.15, c: 'rgba(255, 180, 70, 0.11)' },
-      { x: 0.50, y: 0.26, r: 0.36, c: 'rgba(130, 90, 255, 0.22)' }
+      { x: 0.14, y: 0.24, r: 0.16, c: `rgba(${bk[0]}, 0.16)` },
+      { x: 0.86, y: 0.22, r: 0.18, c: `rgba(${bk[1]}, 0.15)` },
+      { x: 0.22, y: 0.58, r: 0.14, c: `rgba(${bk[2]}, 0.12)` },
+      { x: 0.78, y: 0.62, r: 0.15, c: `rgba(${bk[0]}, 0.11)` },
+      { x: 0.50, y: 0.26, r: 0.36, c: `rgba(${bk[1]}, 0.16)` }
     ];
     const maxDim = Math.max(W, H);
     for (let i = 0; i < bokehList.length; i++) {
@@ -1501,7 +1570,9 @@
 
     // 전구 테두리
     const bulbN = 14;
+    const bulbCols = curTheme().bulbs;
     for (let i = 0; i <= bulbN; i++) {
+      const bc = hexToRgb(bulbCols[i % bulbCols.length]);
       const t = i / bulbN;
       for (const edge of [[pBL, pBR], [pTL, pTR]]) {
         const gx = lerp(edge[0].x, edge[1].x, t);
@@ -1509,8 +1580,8 @@
         const flick = 0.55 + 0.45 * Math.sin(clock.t * 3.2 + i * 0.9);
         const r = Math.max(1.6, panelH * 0.028);
         const gg = ctx.createRadialGradient(gx, gy, 0, gx, gy, r * 3.6);
-        gg.addColorStop(0, `rgba(255,240,190,${0.95 * flick})`);
-        gg.addColorStop(0.3, `rgba(255,190,120,${0.5 * flick})`);
+        gg.addColorStop(0, `rgba(${bc.r},${bc.g},${bc.b},${0.95 * flick})`);
+        gg.addColorStop(0.3, `rgba(${bc.r},${bc.g},${bc.b},${0.45 * flick})`);
         gg.addColorStop(1, 'rgba(255,150,90,0)');
         ctx.fillStyle = gg;
         ctx.beginPath();
@@ -1518,7 +1589,7 @@
         ctx.fill();
         ctx.beginPath();
         ctx.arc(gx, gy, r, 0, TAU);
-        ctx.fillStyle = `rgba(255,248,220,${0.75 + 0.25 * flick})`;
+        ctx.fillStyle = `rgba(${Math.min(255, bc.r + 40)},${Math.min(255, bc.g + 40)},${Math.min(255, bc.b + 40)},${0.75 + 0.25 * flick})`;
         ctx.fill();
       }
     }
@@ -1566,7 +1637,16 @@
     ctx.shadowBlur = 0;
     ctx.font = `700 ${Math.max(7, panelH * 0.12)}px ${FONT}`;
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.fillText('QR로 접속해서 뽑아요!', tx + 2, cy + fontSize * 0.55);
+    const th = curTheme();
+    ctx.fillText(th.sub || 'QR로 접속해서 뽑아요!', tx + 2, cy + fontSize * 0.55);
+    // 간판 양옆 계절 장식 (통통 흔들림)
+    if (th.deco && th.deco.length) {
+      ctx.font = `${Math.round(panelH * 0.55)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+      ctx.textAlign = 'center';
+      const bob = Math.sin(clock.t * 2.2) * panelH * 0.05;
+      ctx.fillText(th.deco[0], pBL.x + panelW * 0.045, cy - panelH * 0.05 + bob);
+      ctx.fillText(th.deco[1] || th.deco[0], pBR.x - panelW * 0.045, cy - panelH * 0.05 - bob);
+    }
     ctx.restore();
   }
 
@@ -1635,6 +1715,7 @@
 
     ctx.clearRect(0, 0, W, H);
     drawScene();
+    drawSeason(dt);
     drawParticles();
 
     requestAnimationFrame(frame);
@@ -2286,6 +2367,8 @@
     if (sInp) sInp.value = qs;
     if (sVal) sVal.textContent = qs + '%';
     if (vChk) vChk.checked = vis;
+    const thSel = $('admTheme');
+    if (thSel) thSel.value = u.theme || 'auto';
 
     layout.target = computeTargetRect();
 
@@ -2333,6 +2416,13 @@
     }
     if (vChk) {
       vChk.addEventListener('change', () => applyUiSettings({ qrVisible: vChk.checked }, true));
+    }
+    const thSel = $('admTheme');
+    if (thSel) {
+      thSel.innerHTML = '<option value="auto">자동 (이번 달 분위기)</option>' +
+        Object.keys(THEMES).map((k) => `<option value="${k}">${THEMES[k].name}</option>`).join('');
+      thSel.value = S.uiSettings.theme || 'auto';
+      thSel.addEventListener('change', () => applyUiSettings({ theme: thSel.value }, true));
     }
     if (resetUiBtn) {
       resetUiBtn.addEventListener('click', () => applyUiSettings(DEFAULT_UI_SETTINGS, true));

@@ -77,6 +77,19 @@
     </div>
   </div>
 
+  <!-- 학생 확인 (QR로 들어오면 먼저 이름 입력 → 칭찬 포인트 적립) -->
+  <div class="overlay" id="studentOverlay">
+    <div class="win-card">
+      <div class="win-kicker">⭐ 똑똑똑 칭찬 포인트</div>
+      <div class="win-prize" style="font-size:22px;margin:8px 0">누가 뽑을까요?</div>
+      <div class="win-sub">이름과 부모님 전화번호 <b>뒷 4자리</b>를 넣으면<br>뽑은 포인트가 학원 칭찬 포인트로 쌓여요!</div>
+      <input id="stuName" class="join-input" maxlength="12" autocomplete="off" spellcheck="false" placeholder="학생 이름" />
+      <input id="stuTel" class="join-input" maxlength="4" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="전화 뒷 4자리" />
+      <div class="win-sub" id="stuMsg" style="min-height:1.4em;margin-top:8px;color:#FFD600"></div>
+      <button class="win-close" id="stuBtn" type="button">확인하고 시작하기</button>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
   <div class="blocker" id="blocker">
     <div class="blocker-inner">
@@ -87,6 +100,7 @@
   </div>
 </div>
 
+<script src="js/lucky-points.js"></script>
 <script src="js/controller.js"></script>
 </body>
 </html>
