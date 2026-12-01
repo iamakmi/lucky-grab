@@ -336,88 +336,87 @@
 
   /* --------------------------------------------------------------- sprites */
   const spriteCache = new Map();
-  // 불투명 유광 구슬 — 색만 받아서 그립니다 (안에 경품이 보이지 않아 뽑을 때까지 비밀!)
+  // 불투명 젖빛 유리구슬(frosted glass) — 속은 안 비치고, 빛이 안에서 퍼져 은은하게 빛남
   function capsuleSprite(color, emoji) {
     const col = color || BRAND[0];
     const key = col + '|' + (emoji || '');
     if (spriteCache.has(key)) return spriteCache.get(key);
-    const SZ = 220;
+    const SZ = 240;
     const c = document.createElement('canvas');
     c.width = c.height = SZ;
     const g = c.getContext('2d');
-    const cx = SZ / 2, cy = SZ / 2, R = SZ / 2 - 6;
-
-    // 1) 몸통 — 빛이 왼쪽 위에서 오는 입체 구
-    const body = g.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.05, cx, cy, R);
-    // 밝은 구슬: 가운데는 흰빛을 더 섞고, 가장자리도 덜 어둡게
-    body.addColorStop(0, mixHex(col, '#ffffff', 0.72));
-    body.addColorStop(0.4, mixHex(col, '#ffffff', 0.3));
-    body.addColorStop(0.78, mixHex(col, '#ffffff', 0.1));
-    body.addColorStop(1, mixHex(col, '#3a1a40', 0.22));
-    g.fillStyle = body;
-    g.beginPath();
-    g.arc(cx, cy, R, 0, TAU);
-    g.fill();
+    const cx = SZ / 2, cy = SZ / 2, R = SZ / 2 - 8;
 
     g.save();
     g.beginPath();
     g.arc(cx, cy, R, 0, TAU);
     g.clip();
 
-    // 2) 아래쪽 반사광 (바닥빛이 비침)
-    const bounce = g.createRadialGradient(cx + R * 0.2, cy + R * 0.75, 2, cx + R * 0.2, cy + R * 0.75, R * 0.7);
-    bounce.addColorStop(0, 'rgba(255,255,255,0.45)');
-    bounce.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = bounce;
+    // 1) 몸통 — 우윳빛이 섞인 고른 색 (번들거리지 않는 매트한 유리)
+    const body = g.createRadialGradient(cx - R * 0.25, cy - R * 0.3, R * 0.1, cx, cy, R * 1.02);
+    body.addColorStop(0, mixHex(col, '#ffffff', 0.62));
+    body.addColorStop(0.55, mixHex(col, '#ffffff', 0.34));
+    body.addColorStop(0.88, mixHex(col, '#ffffff', 0.18));
+    body.addColorStop(1, mixHex(col, '#2a1838', 0.12));
+    g.fillStyle = body;
     g.fillRect(0, 0, SZ, SZ);
 
-    // 3) 가장자리 깊이감
-    const rim = g.createRadialGradient(cx, cy, R * 0.7, cx, cy, R);
-    rim.addColorStop(0, 'rgba(0,0,0,0)');
-    rim.addColorStop(1, 'rgba(10,2,20,0.14)');
-    g.fillStyle = rim;
+    // 2) 속에서 퍼지는 빛 (빛 산란 — 아래쪽 가운데가 은은하게 밝음)
+    const inner = g.createRadialGradient(cx + R * 0.1, cy + R * 0.35, R * 0.05, cx + R * 0.1, cy + R * 0.3, R * 0.85);
+    inner.addColorStop(0, 'rgba(255,255,255,0.55)');
+    inner.addColorStop(0.5, rgba(mixHex(col, '#ffffff', 0.6), 0.25));
+    inner.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = inner;
     g.fillRect(0, 0, SZ, SZ);
 
-    // 4) 똑똑똑 '똑' 글자
+    // 3) '똑' 글자 — 젖빛 유리 속에 있는 것처럼 살짝 흐리게
     const tt = TTOK[col];
     if (tt && tt.complete && tt.naturalWidth) {
-      const th = R * 1.18, tw = th * (tt.naturalWidth / tt.naturalHeight);
+      const th = R * 1.15, tw = th * (tt.naturalWidth / tt.naturalHeight);
       g.save();
-      g.shadowColor = 'rgba(0,0,0,0.25)';
-      g.shadowBlur = R * 0.06;
-      g.shadowOffsetY = R * 0.03;
+      g.globalAlpha = 0.88;
+      try { g.filter = 'blur(1.2px)'; } catch (e) { /* noop */ }
       g.drawImage(tt, cx - tw / 2, cy - th / 2 + R * 0.04, tw, th);
       g.restore();
     }
-    if (emoji) {
-      g.save();
-      g.font = `${Math.round(R * 1.05)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.shadowColor = 'rgba(0,0,0,0.35)';
-      g.shadowBlur = R * 0.1;
-      g.shadowOffsetY = R * 0.04;
-      g.fillText(emoji, cx + R * 0.04, cy + R * 0.1);
-      g.restore();
+
+    // 4) 젖빛 표면의 고운 알갱이 (frosted 질감)
+    for (let i = 0; i < 900; i++) {
+      const a = Math.random() * TAU, rr = Math.sqrt(Math.random()) * R;
+      g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.035)';
+      g.fillRect(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, 1.6, 1.6);
     }
 
-    // 5) 큰 광택 + 작은 창문 반사점
-    g.save();
-    g.translate(cx - R * 0.36, cy - R * 0.42);
-    g.rotate(-0.6);
-    const spec = g.createRadialGradient(0, 0, 1, 0, 0, R * 0.42);
-    spec.addColorStop(0, 'rgba(255,255,255,0.95)');
-    spec.addColorStop(0.5, 'rgba(255,255,255,0.35)');
+    // 5) 넓게 퍼진 부드러운 하이라이트 (날카로운 반사점 없음)
+    const spec = g.createRadialGradient(cx - R * 0.38, cy - R * 0.42, 0, cx - R * 0.38, cy - R * 0.42, R * 0.62);
+    spec.addColorStop(0, 'rgba(255,255,255,0.62)');
+    spec.addColorStop(0.45, 'rgba(255,255,255,0.22)');
     spec.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = spec;
-    g.beginPath();
-    g.ellipse(0, 0, R * 0.42, R * 0.24, 0, 0, TAU);
-    g.fill();
+    g.fillRect(0, 0, SZ, SZ);
+
+    // 6) 가장자리 그늘은 아주 약하게
+    const rim = g.createRadialGradient(cx, cy, R * 0.75, cx, cy, R);
+    rim.addColorStop(0, 'rgba(0,0,0,0)');
+    rim.addColorStop(1, 'rgba(20,8,30,0.12)');
+    g.fillStyle = rim;
+    g.fillRect(0, 0, SZ, SZ);
     g.restore();
-    g.fillStyle = 'rgba(255,255,255,0.95)';
+
+    // 7) 빛을 받는 쪽 테두리가 환하게 (림 라이트 — 유리 가장자리로 빛이 새어 나옴)
+    g.save();
+    try { g.filter = 'blur(2.5px)'; } catch (e) { /* noop */ }
     g.beginPath();
-    g.ellipse(cx - R * 0.42, cy - R * 0.46, R * 0.12, R * 0.07, -0.6, 0, TAU);
-    g.fill();
+    g.arc(cx, cy, R - 3, Math.PI * 0.72, Math.PI * 1.55);
+    g.strokeStyle = 'rgba(255,255,255,0.75)';
+    g.lineWidth = R * 0.08;
+    g.lineCap = 'round';
+    g.stroke();
+    g.beginPath();
+    g.arc(cx, cy, R - 3, Math.PI * 1.95, Math.PI * 2.35);
+    g.strokeStyle = rgba(mixHex(col, '#ffffff', 0.7), 0.45);
+    g.lineWidth = R * 0.05;
+    g.stroke();
     g.restore();
 
     spriteCache.set(key, c);
@@ -1135,8 +1134,21 @@
       if (R < 0.7) continue;
       const spr = capsuleSprite(c.color);   // 구슬 속 그림 없음
       // 접지 그림자
+      // 젖빛 유리 아래로 구슬 색이 은은하게 번지는 빛
       ctx.save();
-      ctx.globalAlpha = 0.30;
+      ctx.globalAlpha = 0.22;
+      ctx.translate(p.x, p.y + R * 0.8);
+      ctx.scale(1, 0.38);
+      const lg = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.3);
+      lg.addColorStop(0, c.color || '#ffffff');
+      lg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = lg;
+      ctx.beginPath();
+      ctx.arc(0, 0, R * 1.3, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.globalAlpha = 0.26;
       ctx.translate(p.x, p.y + R * 0.72);
       ctx.scale(1, 0.42);
       const sg = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.15);
