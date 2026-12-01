@@ -1622,12 +1622,17 @@
     ctx.restore();
   }
 
-  function drawCapsules() {
+  // part: 'far' = 집게보다 뒤(멀리) 있는 구슬, 'near' = 집게보다 앞 구슬, 없으면 전부
+  function drawCapsules(part) {
+    const cp = project([crane.x, Math.min(crane.hubY - 0.6, 1.2), crane.z]);
+    const clawZ = cp ? cp.z : 0;
     const list = [];
     for (const c of capsules) {
       if (c.delay > 0) continue; // 아직 쏟아지기 전
       const p = project([c.x + c.ox, c.y + c.oy + (c.dy || 0), c.z + c.oz]);
       if (!p) continue;
+      if (part === 'far' && p.z < clawZ) continue;
+      if (part === 'near' && p.z >= clawZ) continue;
       list.push({ c, p });
     }
     list.sort((a, b) => b.p.z - a.p.z);
@@ -2314,12 +2319,15 @@
       drawFloorShadow();
       drawInterior();
     }
-    drawCapsules();
-    drawChute('back');
-    drawAimRing();
+    // 깊이 순서: 집게보다 뒤 구슬 → (쥔 구슬) → 집게 → 집게보다 앞 구슬
+    // → 집게가 뒤로 가면 앞쪽 구슬에 가려 구슬 뒤로 들어간 것처럼 보임
+    drawCapsules('far');
     // 쥔 구슬을 먼저 그리고 집게 손가락을 위에 → 손가락이 구슬을 감싼 모습
     if (anim && anim.capsulePos) drawHeldCapsule(anim.capsulePos, anim.color, 1, anim.variant);
     drawCrane();
+    drawCapsules('near');
+    drawChute('back');
+    drawAimRing();
     if (falling) drawHeldCapsule([falling.x, falling.y, falling.z], falling.color, 1, falling.variant);
     drawChute('front');
     if (!concrete) {
